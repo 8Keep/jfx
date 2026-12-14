@@ -100,7 +100,10 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
 
     @Override
     public boolean lockResources(PresentableState pState) {
+        // Retire the old drawable through the normal disposal path before
+        // locking the back buffer. The state object can outlive its window.
         if (this.pState != pState ||
+            drawable.getNativeWindow() != pState.getNativeWindow() ||
             pixelScaleFactorX != pState.getRenderScaleX() ||
             pixelScaleFactorY != pState.getRenderScaleY())
         {
@@ -190,10 +193,6 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
 
     @Override
     public ES2Graphics createGraphics() {
-        if (drawable.getNativeWindow() != pState.getNativeWindow()) {
-            drawable = ES2Pipeline.glFactory.createGLDrawable(
-                    pState.getNativeWindow(), context.getPixelFormat());
-        }
         context.makeCurrent(drawable);
 
         nativeDestHandle = pState.getNativeFrameBuffer();
