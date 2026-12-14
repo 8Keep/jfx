@@ -277,6 +277,15 @@ LINUX.prismES2.compiler = compiler
 LINUX.prismES2.ccFlags = ["-DLINUX", cFlags].flatten()
 LINUX.prismES2.linker = linker
 LINUX.prismES2.linkFlags =IS_STATIC_BUILD ? linkFlags : [linkFlags, "-lX11", "-lXxf86vm", "-lGL"].flatten()
+if (project.findProperty("COMPILE_WAYLAND")?.toBoolean()) {
+    if (IS_STATIC_BUILD) {
+        throw new GradleException("The Wayland prototype requires a shared Linux build")
+    }
+    [LINUX.glass.glass, LINUX.glass.glassgtk3, LINUX.prismES2].each { component ->
+        component.ccFlags += "-DCOMPILE_WAYLAND"
+        component.objectDirSuffix = "wayland"
+    }
+}
 LINUX.prismES2.lib = "prism_es2"
 
 def closedDir = file("$projectDir/../rt-closed")

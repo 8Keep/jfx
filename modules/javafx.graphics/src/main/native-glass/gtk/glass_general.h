@@ -32,6 +32,12 @@
 #include <gdk/gdk.h>
 #include <gdk/gdkx.h>
 #include <gtk/gtk.h>
+#ifdef COMPILE_WAYLAND
+#if !defined(GDK_WINDOWING_WAYLAND) || !GTK_CHECK_VERSION(3, 24, 0)
+#error "COMPILE_WAYLAND requires GTK 3.24 or newer with the Wayland backend"
+#endif
+#include <gdk/gdkwayland.h>
+#endif
 
 #include "wrapped.h"
 
@@ -186,6 +192,9 @@ private:
     extern jfieldID jWindowPtr; // com.sun.glass.ui.Window#ptr
     extern jfieldID jCursorPtr; // com.sun.glass.ui.Cursor#ptr
 
+#ifdef COMPILE_WAYLAND
+    extern jmethodID jGtkWindowNotifyOutputScale;
+#endif
     extern jmethodID jGtkWindowNotifyStateChanged; // com.sun.glass.ui.gtk.GtkWindow#notifyStateChanged (I)V
     extern jmethodID jGtkWindowNonClientHitTest; //com.sun.glass.ui.gtk.GtkWindow#nonClientHitTest (II)I
 

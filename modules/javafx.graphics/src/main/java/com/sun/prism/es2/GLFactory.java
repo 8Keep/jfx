@@ -31,6 +31,7 @@ import com.sun.javafx.PlatformUtil;
 import java.util.HashMap;
 
 abstract class GLFactory {
+    static native boolean nWaylandEnabled();
 
     private static native boolean
             nIsGLExtensionSupported(long nativeContextObject, String glExtStr);

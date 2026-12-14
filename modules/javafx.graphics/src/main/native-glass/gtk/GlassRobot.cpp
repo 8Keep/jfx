@@ -46,7 +46,7 @@ static bool checkXTest(JNIEnv* env) {
     int32_t  event_basep, error_basep, majorp, minorp;
     static int32_t isXTestAvailable;
     static gboolean checkDone = FALSE;
-    if (!checkDone) {
+    if (!checkDone && GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
         /* check if XTest is available */
         isXTestAvailable = XQueryExtension(gdk_x11_get_default_xdisplay(), XTestExtensionName, &major_opcode, &first_event, &first_error);
         if (isXTestAvailable) {

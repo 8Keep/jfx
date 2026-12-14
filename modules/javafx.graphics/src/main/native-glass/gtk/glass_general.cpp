@@ -80,6 +80,9 @@ jmethodID jWindowNotifyDelegatePtr;
 jfieldID jWindowPtr;
 jfieldID jCursorPtr;
 
+#ifdef COMPILE_WAYLAND
+jmethodID jGtkWindowNotifyOutputScale;
+#endif
 jmethodID jGtkWindowNotifyStateChanged;
 jmethodID jGtkWindowNonClientHitTest;
 
@@ -270,6 +273,10 @@ JNI_OnLoad(JavaVM *jvm, void *reserved)
 
     clazz = env->FindClass("com/sun/glass/ui/gtk/GtkWindow");
     if (env->ExceptionCheck()) return JNI_ERR;
+#ifdef COMPILE_WAYLAND
+    jGtkWindowNotifyOutputScale = env->GetMethodID(clazz, "notifyOutputScale", "(I)V");
+    if (env->ExceptionCheck()) return JNI_ERR;
+#endif
     jGtkWindowNotifyStateChanged = env->GetMethodID(clazz, "notifyStateChanged", "(I)V");
     if (env->ExceptionCheck()) return JNI_ERR;
     jGtkWindowNonClientHitTest = env->GetMethodID(clazz, "nonClientHitTest", "(II)I");

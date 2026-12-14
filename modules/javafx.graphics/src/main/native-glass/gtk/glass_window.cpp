@@ -62,6 +62,13 @@ GdkWindow* WindowContextBase::get_gdk_window(){
     return gdk_window;
 }
 
+// Pointer grabs and input methods use coordinates relative to the JavaFX
+// scene. On Wayland the toplevel also includes GTK's client-side decorations.
+GdkWindow* WindowContextBase::get_input_window() {
+    GdkWindow *input = content ? gtk_widget_get_window(content) : NULL;
+    return input ? input : gdk_window;
+}
+
 jobject WindowContextBase::get_jview() {
     return jview;
 }
@@ -239,6 +246,9 @@ void WindowContextBase::process_delete() {
 }
 
 void WindowContextBase::process_expose(GdkEventExpose* event) {
+    // GTK has just repainted the retained SW frame. Asking Prism to render
+    // it again would enqueue another GTK draw and keep an idle window busy.
+    if (software_frame) return;
     if (jview) {
         mainEnv->CallVoidMethod(jview, jViewNotifyRepaint, event->area.x, event->area.y, event->area.width, event->area.height);
         CHECK_JNI_EXCEPTION(mainEnv)
@@ -393,11 +403,20 @@ void WindowContextBase::process_mouse_scroll(GdkEventScroll* event) {
     jdouble dx = 0;
     jdouble dy = 0;
 
+#ifdef COMPILE_WAYLAND
+    // GTK emits an emulated discrete wheel event alongside the continuous
+    // deltas for the same Wayland pointer frame. Count that motion once.
+    if (content && gdk_event_get_pointer_emulated((GdkEvent *)event)) return;
+#endif
     // converting direction to change in pixels
     switch (event->direction) {
 #if GTK_CHECK_VERSION(3, 4, 0)
         case GDK_SCROLL_SMOOTH:
-            //FIXME 3.4 ???
+            if (content) {
+                dx = -event->delta_x;
+                dy = -event->delta_y;
+                if (dx == 0 && dy == 0) return; // End of a scroll gesture.
+            }
             break;
 #endif
         case GDK_SCROLL_UP:
@@ -503,7 +522,78 @@ void WindowContextBase::process_key(GdkEventKey* event) {
     }
 }
 
+void WindowContextBase::release_software_frame() {
+    if (software_frame) {
+        cairo_surface_destroy(software_frame);
+        software_frame = NULL;
+    }
+}
+
+void WindowContextBase::draw_content(cairo_t *context) {
+    if (!software_frame) return;
+    int width = cairo_image_surface_get_width(software_frame);
+    int height = cairo_image_surface_get_height(software_frame);
+    cairo_scale(context, (double)gtk_widget_get_allocated_width(content) / width,
+                         (double)gtk_widget_get_allocated_height(content) / height);
+    cairo_set_source_surface(context, software_frame, 0, 0);
+    // Don't interpolate with the transparent pixels outside the image.
+    cairo_pattern_t *pattern = cairo_get_source(context);
+    cairo_pattern_set_extend(pattern, CAIRO_EXTEND_PAD);
+    if (!AllowHiDPIScaling) {
+        cairo_pattern_set_filter(pattern, CAIRO_FILTER_NEAREST);
+    }
+    cairo_set_operator(context, CAIRO_OPERATOR_SOURCE);
+    cairo_paint(context);
+}
+
+// GTK paints decorations and the drawing area on its frame clock. Retain
+// only the latest SW frame until the draw signal. EGL never uses this image.
+unsigned char *WindowContextBase::prepare_software_frame(jint width, jint height) {
+    if (!software_frame || cairo_image_surface_get_width(software_frame) != width ||
+            cairo_image_surface_get_height(software_frame) != height) {
+        release_software_frame();
+        software_frame = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+        if (cairo_surface_status(software_frame) != CAIRO_STATUS_SUCCESS) {
+            release_software_frame();
+            return NULL;
+        }
+    }
+    cairo_surface_flush(software_frame);
+    return cairo_image_surface_get_data(software_frame);
+}
+
+void WindowContextBase::queue_software_frame() {
+    cairo_surface_mark_dirty(software_frame);
+    gtk_widget_queue_draw(content);
+}
+
+bool WindowContextBase::paint_software_array(JNIEnv *env, jarray array, jint offset,
+                                              jint width, jint height, bool ints) {
+    if (!content) return false;
+
+    // Copy directly into the reusable Cairo image. In particular, do not
+    // pin a Java array across image allocation or GTK callbacks.
+    unsigned char *dst = prepare_software_frame(width, height);
+    if (dst) {
+        if (ints) {
+            env->GetIntArrayRegion((jintArray)array, offset, width * height, (jint *)dst);
+        } else {
+            env->GetByteArrayRegion((jbyteArray)array, offset, width * height * 4, (jbyte *)dst);
+        }
+        if (!env->ExceptionCheck()) queue_software_frame();
+    }
+    return true;
+}
+
 void WindowContextBase::paint(void* data, jint width, jint height) {
+    if (content) {
+        unsigned char *dst = prepare_software_frame(width, height);
+        if (dst) {
+            memcpy(dst, data, (size_t)width * height * 4);
+            queue_software_frame();
+        }
+        return;
+    }
 #ifdef GLASS_GTK3
     cairo_rectangle_int_t rect = {0, 0, width, height};
     cairo_region_t *region = cairo_region_create_rectangle(&rect);
@@ -580,7 +670,13 @@ bool WindowContextBase::set_view(jobject view) {
                 0,
                 JNI_FALSE,
                 JNI_FALSE);
+        if (!jwindow) return FALSE;
         mainEnv->DeleteGlobalRef(jview);
+    }
+
+    if (software_frame) {
+        release_software_frame();
+        gtk_widget_queue_draw(content);
     }
 
     if (view) {
@@ -593,7 +689,7 @@ bool WindowContextBase::set_view(jobject view) {
 
 bool WindowContextBase::grab_mouse_drag_focus() {
     if (glass_gdk_mouse_devices_grab_with_cursor(
-            gdk_window, gdk_window_get_cursor(gdk_window), FALSE)) {
+            get_input_window(), gdk_window_get_cursor(gdk_window), FALSE)) {
         WindowContextBase::sm_mouse_drag_window = this;
         return true;
     } else {
@@ -611,7 +707,7 @@ void WindowContextBase::ungrab_mouse_drag_focus() {
 
 bool WindowContextBase::grab_focus() {
     if (WindowContextBase::sm_mouse_drag_window
-            || glass_gdk_mouse_devices_grab(gdk_window)) {
+            || glass_gdk_mouse_devices_grab(get_input_window())) {
         WindowContextBase::sm_grab_window = this;
         return true;
     } else {
@@ -635,10 +731,10 @@ void WindowContextBase::set_cursor(GdkCursor* cursor) {
     if (!is_in_drag()) {
         if (WindowContextBase::sm_mouse_drag_window) {
             glass_gdk_mouse_devices_grab_with_cursor(
-                    WindowContextBase::sm_mouse_drag_window->get_gdk_window(), cursor, FALSE);
+                    WindowContextBase::sm_mouse_drag_window->get_input_window(), cursor, FALSE);
         } else if (WindowContextBase::sm_grab_window) {
             glass_gdk_mouse_devices_grab_with_cursor(
-                    WindowContextBase::sm_grab_window->get_gdk_window(), cursor, TRUE);
+                    WindowContextBase::sm_grab_window->get_input_window(), cursor, TRUE);
         }
     }
 
@@ -675,6 +771,7 @@ bool WindowContextBase::get_window_edge(int x, int y, GdkWindowEdge* window_edge
 WindowContextBase::~WindowContextBase() {
     disableIME();
     gtk_widget_destroy(gtk_widget);
+    release_software_frame();
 }
 
 ////////////////////////////// WindowContextTop /////////////////////////////////
@@ -762,18 +859,44 @@ WindowContextTop::WindowContextTop(jobject _jwindow, WindowContext* _owner, long
         gtk_window_set_type_hint(GTK_WINDOW(gtk_widget), GDK_WINDOW_TYPE_HINT_UTILITY);
     }
 
-    const char* wm_name = gdk_x11_screen_get_window_manager_name(gdk_screen_get_default());
+    bool x11 = GDK_IS_X11_DISPLAY(gdk_display_get_default());
+    const char* wm_name = x11 ? gdk_x11_screen_get_window_manager_name(gdk_screen_get_default()) : NULL;
     wmanager = (g_strcmp0("Compiz", wm_name) == 0) ? COMPIZ : UNKNOWN;
 
 //    glong xdisplay = (glong)mainEnv->GetStaticLongField(jApplicationCls, jApplicationDisplay);
 //    gint  xscreenID = (gint)mainEnv->GetStaticIntField(jApplicationCls, jApplicationScreen);
     glong xvisualID = (glong)mainEnv->GetStaticLongField(jApplicationCls, jApplicationVisualID);
 
-    if (xvisualID != 0) {
+    if (x11 && xvisualID != 0) {
         GdkVisual *visual = gdk_x11_screen_lookup_visual(gdk_screen_get_default(), xvisualID);
         glass_gtk_window_configure_from_visual(gtk_widget, visual);
     }
 
+    if (!x11) {
+        // A Wayland configure includes GTK's client-side decorations. Use
+        // the content widget for scene dimensions and local pointer events.
+        content = gtk_drawing_area_new();
+        gtk_widget_set_events(content, GDK_FILTERED_EVENTS_MASK);
+#ifdef COMPILE_WAYLAND
+        // A move to a different output can change scale without changing
+        // the client allocation or sending a configure event.
+        g_signal_connect(gtk_widget, "notify::scale-factor",
+            G_CALLBACK(+[](GtkWidget *, GParamSpec *, gpointer data) {
+                static_cast<WindowContextTop *>(data)->update_wayland_output();
+            }), this);
+#endif
+        g_signal_connect(content, "size-allocate",
+            G_CALLBACK(+[](GtkWidget *, GtkAllocation *area, gpointer data) {
+                static_cast<WindowContextTop *>(data)->allocate_content(area);
+            }), this);
+        g_signal_connect(content, "draw",
+            G_CALLBACK(+[](GtkWidget *, cairo_t *context, gpointer data) -> gboolean {
+                static_cast<WindowContextTop *>(data)->draw_content(context);
+                return TRUE;
+            }), this);
+        gtk_container_add(GTK_CONTAINER(gtk_widget), content);
+        gtk_widget_show(content);
+    }
     gtk_widget_set_events(gtk_widget, GDK_FILTERED_EVENTS_MASK);
     gtk_widget_set_app_paintable(gtk_widget, TRUE);
 
@@ -800,6 +923,7 @@ void WindowContextTop::detach_from_java() {
 }
 
 void WindowContextTop::request_frame_extents() {
+    if (!GDK_IS_X11_DISPLAY(gdk_display_get_default())) return;
     Display *display = GDK_DISPLAY_XDISPLAY(gdk_window_get_display(gdk_window));
     static Atom rfeAtom = XInternAtom(display, "_NET_REQUEST_FRAME_EXTENTS", False);
 
@@ -820,6 +944,7 @@ void WindowContextTop::request_frame_extents() {
 }
 
 void WindowContextTop::update_frame_extents() {
+    if (!GDK_IS_X11_DISPLAY(gdk_display_get_default())) return;
     int top, left, bottom, right;
 
     if (get_frame_extents_property(&top, &left, &bottom, &right)) {
@@ -942,6 +1067,7 @@ void WindowContextTop::work_around_compiz_state() {
 }
 
 void WindowContextTop::process_property_notify(GdkEventProperty* event) {
+    if (!GDK_IS_X11_DISPLAY(gdk_display_get_default())) return;
     static GdkAtom atom_net_wm_state = gdk_atom_intern_static_string("_NET_WM_STATE");
 
     if (event->window == gdk_window) {
@@ -982,6 +1108,29 @@ void WindowContextTop::process_realize() {
     }
 }
 
+void WindowContextTop::allocate_content(GtkAllocation *area) {
+    // This signal also runs outside process_events(). Resize listeners may
+    // synchronously close the window while process_configure is still on stack.
+    EventsCounterHelper helper(this);
+    if (!jwindow) return;
+    geometry.extents.left = area->x;
+    geometry.extents.top = area->y;
+    geometry.extents.right = gtk_widget_get_allocated_width(gtk_widget) - area->width - area->x;
+    geometry.extents.bottom = gtk_widget_get_allocated_height(gtk_widget) - area->height - area->y;
+    if (frame_type == TITLED && !is_maximized && !is_fullscreen) {
+        set_cached_extents(geometry.extents);
+    }
+    if (!gdk_window) return;
+    GdkEventConfigure event = {};
+    event.width = area->width;
+    event.height = area->height;
+    try {
+        process_configure(&event);
+    } catch (jni_exception&) {
+        // Keep Java exceptions from unwinding through the GTK signal handler.
+    }
+}
+
 void WindowContextTop::process_configure(GdkEventConfigure* event) {
     int ww = event->width + geometry.extents.left + geometry.extents.right;
     int wh = event->height + geometry.extents.top + geometry.extents.bottom;
@@ -999,6 +1148,7 @@ void WindowContextTop::process_configure(GdkEventConfigure* event) {
             mainEnv->CallVoidMethod(jview, jViewNotifyResize, event->width, event->height);
             CHECK_JNI_EXCEPTION(mainEnv)
         }
+        if (!jwindow) return;
     }
 
     if (!is_iconified && !is_fullscreen && !is_maximized) {
@@ -1019,23 +1169,53 @@ void WindowContextTop::process_configure(GdkEventConfigure* event) {
 
     // view_x and view_y represent the position of the content relative to the top-left corner of the window,
     // taking into account window decorations (such as title bars and borders) applied by the window manager.
-    geometry.view_x = origin_x - root_x;
-    geometry.view_y = origin_y - root_y;
+    geometry.view_x = content ? geometry.extents.left : origin_x - root_x;
+    geometry.view_y = content ? geometry.extents.top : origin_y - root_y;
     notify_window_move();
 
-    glong to_screen = getScreenPtrForLocation(geometry.x, geometry.y);
-    if (to_screen != -1) {
-        if (to_screen != screen) {
-            if (jwindow) {
-                //notify screen changed
-                jobject jScreen = createJavaScreen(mainEnv, to_screen);
-                mainEnv->CallVoidMethod(jwindow, jWindowNotifyMoveToAnotherScreen, jScreen);
-                CHECK_JNI_EXCEPTION(mainEnv)
+#ifdef COMPILE_WAYLAND
+    if (content) {
+        update_wayland_output();
+        return;
+    }
+#endif
+    update_screen(getScreenPtrForLocation(geometry.x, geometry.y));
+}
+
+void WindowContextTop::update_screen(glong monitor) {
+    if (!jwindow || monitor < 0 || monitor == screen) return;
+    jobject new_screen = createJavaScreen(mainEnv, monitor);
+    if (!new_screen) return;
+    screen = monitor;
+    mainEnv->CallVoidMethod(jwindow, jWindowNotifyMoveToAnotherScreen, new_screen);
+    mainEnv->DeleteLocalRef(new_screen);
+    CHECK_JNI_EXCEPTION(mainEnv)
+}
+
+#ifdef COMPILE_WAYLAND
+void WindowContextTop::update_wayland_output() {
+    if (!jwindow || !gdk_window || !gtk_widget_get_mapped(gtk_widget)) return;
+    EventsCounterHelper helper(this);
+    // Wayland does not expose absolute toplevel positions. GTK tracks the
+    // outputs entered by this surface and the maximum scale among them.
+    GdkDisplay *display = gdk_window_get_display(gdk_window);
+    GdkMonitor *monitor = gdk_display_get_monitor_at_window(display, gdk_window);
+    if (monitor) {
+        int count = gdk_display_get_n_monitors(display);
+        for (int i = 0; i < count; i++) {
+            if (gdk_display_get_monitor(display, i) == monitor) {
+                update_screen(i);
+                break;
             }
-            screen = to_screen;
         }
     }
+    if (jwindow) {
+        mainEnv->CallVoidMethod(jwindow, jGtkWindowNotifyOutputScale,
+                                gdk_window_get_scale_factor(gdk_window));
+        CHECK_JNI_EXCEPTION(mainEnv)
+    }
 }
+#endif
 
 void WindowContextTop::update_window_constraints() {
     bool is_floating = !is_iconified && !is_fullscreen && !is_maximized;
@@ -1087,6 +1267,7 @@ bool WindowContextTop::is_resizable() {
 
 void WindowContextTop::set_visible(bool visible) {
     WindowContextBase::set_visible(visible);
+    if (!jwindow) return;
 
     if (visible && !geometry.size_assigned) {
         set_bounds(0, 0, false, false, 320, 200, -1, -1, 0, 0);

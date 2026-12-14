@@ -1199,6 +1199,9 @@ static int getLettersScancode(gint gdk_keyval) {
     // allows us to map the actual keyboard layout to QWERTY
     // and get its scancode later on.
     // (e.g. QWERTZ Z-Y swap)
+    if (!GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
+        return find_scancode_for_gdk_keyval(gdk_keyval);
+    }
     KeySym ks = XKeycodeToKeysym(gdk_x11_get_default_xdisplay(), keycode, 0);
 
     if (ks == NoSymbol) {

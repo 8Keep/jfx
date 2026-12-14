@@ -116,22 +116,44 @@ jboolean gtk_verbose = JNI_FALSE;
 /*
  * Class:     com_sun_glass_ui_gtk_GtkApplication
  * Method:    _initGTK
- * Signature: (IZ)V
+ * Signature: (IZFZ)V
  */
 JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1initGTK
-  (JNIEnv *env, jclass clazz, jint version, jboolean verbose, jfloat uiScale)
+  (JNIEnv *env, jclass clazz, jint version, jboolean verbose, jfloat uiScale, jboolean allowHiDPI)
 {
     (void) clazz;
     (void) version;
 
     OverrideUIScale = uiScale;
+    AllowHiDPIScaling = allowHiDPI;
     gtk_verbose = verbose;
 
     env->ExceptionClear();
     init_threads();
 
     gdk_threads_enter();
-    gtk_init(NULL, NULL);
+    if (!gtk_init_check(NULL, NULL)) {
+        gdk_threads_leave();
+        jclass error = env->FindClass("java/lang/UnsupportedOperationException");
+        if (error) env->ThrowNew(error, "Unable to open GTK display");
+        return;
+    }
+
+    // GTK may have been initialized already by another toolkit. Prism has
+    // selected the backend, so a different native handle type is unsafe.
+    GdkDisplay *display = gdk_display_get_default();
+    bool matches = GDK_IS_X11_DISPLAY(display);
+#ifdef COMPILE_WAYLAND
+    if (g_strcmp0(g_getenv("GDK_BACKEND"), "wayland") == 0) {
+        matches = GDK_IS_WAYLAND_DISPLAY(display);
+    }
+#endif
+    if (!matches) {
+        gdk_threads_leave();
+        jclass error = env->FindClass("java/lang/UnsupportedOperationException");
+        if (error) env->ThrowNew(error, "GTK is already using a different display backend");
+        return;
+    }
 
     checkGtkVersion(env, version);
 }
@@ -157,6 +179,11 @@ JNIEXPORT jint JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1queryLibrary
     (void)suggestedVersion;
     (void)verbose;
 
+#ifdef COMPILE_WAYLAND
+    if (g_strcmp0(g_getenv("GDK_BACKEND"), "wayland") == 0) {
+        return com_sun_glass_ui_gtk_GtkApplication_QUERY_USE_CURRENT;
+    }
+#endif
     Display *display = XOpenDisplay(NULL);
     if (display == NULL) {
         return com_sun_glass_ui_gtk_GtkApplication_QUERY_NO_DISPLAY;
@@ -181,7 +208,10 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1init
     process_events_prev = (GdkEventFunc) handler;
     disableGrab = (gboolean) _disableGrab;
 
-    glass_gdk_x11_display_set_window_scale(gdk_display_get_default(), 1);
+    GdkDisplay *display = gdk_display_get_default();
+    if (GDK_IS_X11_DISPLAY(display)) {
+        glass_gdk_x11_display_set_window_scale(display, 1);
+    }
     gdk_event_handler_set(process_events, NULL, NULL);
 
     GdkScreen *default_gdk_screen = gdk_screen_get_default();
@@ -225,7 +255,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1runLoop
 
     // Disable X error handling
 #ifndef VERBOSE
-    if (!noErrorTrap) {
+    if (!noErrorTrap && GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
         gdk_error_trap_push();
     }
 #endif
@@ -437,12 +467,7 @@ JNIEXPORT jobject JNICALL Java_com_sun_glass_ui_gtk_GtkApplication_getPlatformPr
 
 } // extern "C"
 
-bool is_window_enabled_for_event(GdkWindow * window, WindowContext *ctx, gint event_type) {
-
-
-    if (gdk_window_is_destroyed(window)) {
-        return FALSE;
-    }
+static bool is_window_enabled_for_event(WindowContext *ctx, gint event_type) {
 
     /*
      * GDK_DELETE can be blocked for disabled window e.q. parent window
@@ -468,15 +493,35 @@ bool is_window_enabled_for_event(GdkWindow * window, WindowContext *ctx, gint ev
 static void process_events(GdkEvent* event, gpointer data)
 {
     GdkWindow* window = event->any.window;
+    // Do not dereference context data on a destroyed widget during routing.
+    if (window && gdk_window_is_destroyed(window)) return;
     WindowContext *ctx = window != NULL ? (WindowContext*)
         g_object_get_data(G_OBJECT(window), GDK_WINDOW_DATA_CONTEXT) : NULL;
 
-    if ((window != NULL)
-            && !is_window_enabled_for_event(window, ctx, event->type)) {
-        return;
+    if (window && !GDK_IS_X11_DISPLAY(gdk_window_get_display(window))) {
+        switch (event->type) {
+            case GDK_BUTTON_PRESS:
+            case GDK_2BUTTON_PRESS:
+            case GDK_BUTTON_RELEASE:
+            case GDK_MOTION_NOTIFY:
+            case GDK_SCROLL:
+            case GDK_ENTER_NOTIFY:
+            case GDK_LEAVE_NOTIFY: {
+                // GTK needs the title bar and border events. Only drawing area
+                // events carry coordinates relative to the JavaFX scene.
+                GdkWindow *top = gdk_window_get_toplevel(window);
+                ctx = top ? (WindowContext *) g_object_get_data(
+                        G_OBJECT(top), GDK_WINDOW_DATA_CONTEXT) : NULL;
+                if (ctx && !ctx->is_content_window(window)) ctx = NULL;
+                break;
+            }
+            default:
+                break;
+        }
     }
 
     EventsCounterHelper helper(ctx);
+    if (window && !is_window_enabled_for_event(ctx, event->type)) return;
 
     if ((event->type == GDK_KEY_PRESS || event->type == GDK_KEY_RELEASE) && ctx != NULL && ctx->filterIME(event)) {
         return;
@@ -493,7 +538,9 @@ static void process_events(GdkEvent* event, gpointer data)
                     ctx->process_property_notify(&event->property);
                     break;
                 case GDK_CONFIGURE:
-                    ctx->process_configure(&event->configure);
+                    if (GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
+                        ctx->process_configure(&event->configure);
+                    }
                     gtk_main_do_event(event);
                     break;
                 case GDK_FOCUS_CHANGE:
@@ -509,6 +556,11 @@ static void process_events(GdkEvent* event, gpointer data)
                     break;
                 case GDK_EXPOSE:
                 case GDK_DAMAGE:
+                    // A Wayland subsurface is visible only once its parent has a
+                    // buffer. Let GTK commit the parent on map and resize.
+                    if (!GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
+                        gtk_main_do_event(event);
+                    }
                     ctx->process_expose(&event->expose);
                     break;
                 case GDK_WINDOW_STATE:

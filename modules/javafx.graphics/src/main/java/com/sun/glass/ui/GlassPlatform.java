@@ -44,6 +44,7 @@ public final class GlassPlatform {
 
     private static final boolean USE_EGL;
     private static final boolean IS_EMBEDDED;
+    private static final boolean IS_GTK;
     private static final boolean IS_HEADLESS;
     private static final boolean IS_MONOCLE;
     private static final boolean IS_SWT;
@@ -61,6 +62,7 @@ public final class GlassPlatform {
         USE_EGL = Boolean.getBoolean("use.egl");
         IS_EMBEDDED = Boolean.getBoolean("com.sun.javafx.isEmbedded");
 
+        IS_GTK = GTK.equals(platform);
         IS_HEADLESS = HEADLESS.equals(platform);
         IS_MONOCLE = MONOCLE.equals(platform);
         IS_SWT = "swt".equals(platform);
@@ -78,6 +80,10 @@ public final class GlassPlatform {
      */
     public static String getPlatformFactory() {
         return PLATFORM_FACTORY;
+    }
+
+    public static boolean isGtk() {
+        return IS_GTK;
     }
 
     /**

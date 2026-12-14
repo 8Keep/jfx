@@ -196,15 +196,19 @@ JNIEXPORT jint JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1queryLibrary
 
     gtk_versionDebug = verbose;
 
-    //Set the gtk backend to x11 on all the systems
-    putenv("GDK_BACKEND=x11");
-
-    // Before doing anything with GTK we validate that the DISPLAY can be opened
-    Display *display = XOpenDisplay(NULL);
-    if (display == NULL) {
-        return com_sun_glass_ui_gtk_GtkApplication_QUERY_NO_DISPLAY;
+    // Preserve the existing X11 default for mixed XWayland sessions.
+#ifdef COMPILE_WAYLAND
+    const char *backend = getenv("GDK_BACKEND");
+    if (!backend || strcmp(backend, "wayland") != 0)
+#endif
+    {
+        setenv("GDK_BACKEND", "x11", 1);
+        Display *display = XOpenDisplay(NULL);
+        if (display == NULL) {
+            return com_sun_glass_ui_gtk_GtkApplication_QUERY_NO_DISPLAY;
+        }
+        XCloseDisplay(display);
     }
-    XCloseDisplay(display);
 
     // now check the the presence of the libraries
 

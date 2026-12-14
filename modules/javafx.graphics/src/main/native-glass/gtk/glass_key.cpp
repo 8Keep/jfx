@@ -655,6 +655,7 @@ static Bool isXkbAvailable(Display *display) {
   * in Gdk.
   */
  static gint get_current_keyboard_group() {
+     if (!GDK_IS_X11_DISPLAY(gdk_display_get_default())) return -1;
      Display* display = gdk_x11_display_get_xdisplay(gdk_display_get_default());
      if (isXkbAvailable(display)) {
          XkbStateRec xkbState;
@@ -672,6 +673,23 @@ static Bool isXkbAvailable(Display *display) {
 JNIEXPORT jint JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1isKeyLocked
   (JNIEnv * env, jobject obj, jint keyCode)
 {
+    if (!GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
+        GdkKeymap *map = gdk_keymap_get_for_display(gdk_display_get_default());
+        if (!map) return com_sun_glass_events_KeyEvent_KEY_LOCK_UNKNOWN;
+        gboolean locked;
+        switch (keyCode) {
+            case com_sun_glass_events_KeyEvent_VK_CAPS_LOCK:
+                locked = gdk_keymap_get_caps_lock_state(map);
+                break;
+            case com_sun_glass_events_KeyEvent_VK_NUM_LOCK:
+                locked = gdk_keymap_get_num_lock_state(map);
+                break;
+            default:
+                return com_sun_glass_events_KeyEvent_KEY_LOCK_UNKNOWN;
+        }
+        return locked ? com_sun_glass_events_KeyEvent_KEY_LOCK_ON
+                      : com_sun_glass_events_KeyEvent_KEY_LOCK_OFF;
+    }
     Display* display = gdk_x11_display_get_xdisplay(gdk_display_get_default());
     if (!isXkbAvailable(display)) {
         return com_sun_glass_events_KeyEvent_KEY_LOCK_UNKNOWN;

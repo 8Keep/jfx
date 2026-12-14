@@ -124,7 +124,8 @@ class GtkWindow extends Window {
     @Override
     protected boolean _setVisible(long ptr, boolean visible) {
         setVisibleImpl(ptr, visible);
-        return isVisible(ptr);
+        // A size allocation during show can invoke a listener that closes this window.
+        return !isClosed() && isVisible(ptr);
     }
 
     @Override
@@ -140,6 +141,13 @@ class GtkWindow extends Window {
         maximizeImpl(ptr, maximize, wasMaximized);
         notifyStateChanged(WindowEvent.MAXIMIZE);
         return maximize;
+    }
+
+    // GDK reports logical coordinates. Wayland scales only the output buffer.
+    private void notifyOutputScale(int scale) {
+        if (getOutputScaleX() != scale || getOutputScaleY() != scale) {
+            notifyScaleChanged(1.0f, 1.0f, scale, scale);
+        }
     }
 
     protected void notifyStateChanged(final int state) {
@@ -168,9 +176,9 @@ class GtkWindow extends Window {
     private native void _setCustomCursor(long ptr, Cursor cursor);
 
     /**
-     * The lowest level (X11) window handle.
+     * The native window handle.
      * (Used in prism to create GLContext)
-     * @return X11 Window handle is returned.
+     * @return an XID on X11 or a borrowed wl_surface pointer on Wayland.
      */
     @Override
     public long getNativeWindow() {

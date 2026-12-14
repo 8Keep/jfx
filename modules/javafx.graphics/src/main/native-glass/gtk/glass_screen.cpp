@@ -32,6 +32,7 @@
 #include <gdk/gdkx.h>
 
 jfloat OverrideUIScale = -1.0f;
+jboolean AllowHiDPIScaling = JNI_TRUE;
 int DEFAULT_DPI = 96;
 
 static guint get_current_desktop(GdkScreen *screen) {
@@ -104,6 +105,9 @@ static GdkRectangle get_screen_workarea(GdkScreen *screen) {
 }
 
 jfloat getUIScale(GdkScreen* screen) {
+    // GDK already expresses Wayland monitor geometry, input and window
+    // allocations in logical units. Only the output buffer is scaled.
+    if (!GDK_IS_X11_DISPLAY(gdk_screen_get_display(screen))) return 1.0f;
     jfloat uiScale;
     if (OverrideUIScale > 0.0f) {
         uiScale = OverrideUIScale;
@@ -136,7 +140,12 @@ jfloat getUIScale(GdkScreen* screen) {
 
 static jobject createJavaScreen(JNIEnv* env, GdkScreen* screen, gint monitor_idx)
 {
-    GdkRectangle workArea = get_screen_workarea(screen);
+    GdkRectangle workArea;
+    if (GDK_IS_X11_DISPLAY(gdk_screen_get_display(screen))) {
+        workArea = get_screen_workarea(screen);
+    } else {
+        gdk_screen_get_monitor_workarea(screen, monitor_idx, &workArea);
+    }
     LOG4("Work Area: x:%d, y:%d, w:%d, h:%d\n", workArea.x, workArea.y, workArea.width, workArea.height);
 
     GdkRectangle monitor_geometry;
@@ -152,7 +161,14 @@ static jobject createJavaScreen(JNIEnv* env, GdkScreen* screen, gint monitor_idx
     gdk_rectangle_intersect(&workArea, &monitor_geometry, &working_monitor_geometry);
 
     jfloat uiScale = getUIScale(screen);
-
+    jfloat outputScale = uiScale;
+#ifdef COMPILE_WAYLAND
+    // Window.show initializes its public output scale from the Screen.
+    // The physical Wayland buffer scale is tracked separately by GtkWindow.
+    if (AllowHiDPIScaling && GDK_IS_WAYLAND_DISPLAY(gdk_screen_get_display(screen))) {
+        outputScale = gdk_screen_get_monitor_scale_factor(screen, monitor_idx);
+    }
+#endif
 
     jint mx = monitor_geometry.x / uiScale;
     jint my = monitor_geometry.y / uiScale;
@@ -194,7 +210,7 @@ static jobject createJavaScreen(JNIEnv* env, GdkScreen* screen, gint monitor_idx
                                      wx, wy, ww, wh,
 
                                      dpiX, dpiY,
-                                     uiScale, uiScale, uiScale, uiScale);
+                                     uiScale, uiScale, outputScale, outputScale);
 
     JNI_EXCEPTION_TO_CPP(env);
     return jScreen;
