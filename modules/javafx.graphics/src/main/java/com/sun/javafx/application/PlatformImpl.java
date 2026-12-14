@@ -74,6 +74,7 @@ public class PlatformImpl {
     private static AtomicBoolean platformExit = new AtomicBoolean(false);
     private static AtomicBoolean toolkitExit = new AtomicBoolean(false);
     private static CountDownLatch startupLatch = new CountDownLatch(1);
+    private static volatile boolean startupFailed;
     private static AtomicBoolean listenersRegistered = new AtomicBoolean(false);
     private static TKListener toolkitListener = null;
     private static volatile boolean implicitExit = true;
@@ -277,12 +278,27 @@ public class PlatformImpl {
                 checkIdle();
             }
         };
-        Toolkit.getToolkit().addTkListener(toolkitListener);
-
-        Toolkit.getToolkit().startup(() -> {
-            startupLatch.countDown();
-            r.run();
-        });
+        Toolkit toolkit = null;
+        try {
+            toolkit = Toolkit.getToolkit();
+            toolkit.addTkListener(toolkitListener);
+            toolkit.startup(() -> {
+                startupLatch.countDown();
+                r.run();
+            });
+        } catch (RuntimeException | Error failure) {
+            if (startupLatch.getCount() != 0) {
+                // No FX thread will run pending work. In particular, exit()
+                // in a caller's finally block must not wait for a failed start.
+                startupFailed = true;
+                toolkitExit.set(true);
+                startupLatch.countDown();
+                platformExitLatch.countDown();
+                if (toolkit != null) toolkit.removeTkListener(toolkitListener);
+                toolkitListener = null;
+            }
+            throw failure;
+        }
 
         //Initialize the thread merging mechanism
         if (isThreadMerged) {
@@ -413,6 +429,10 @@ public class PlatformImpl {
         waitForStart();
 
         synchronized (runLaterLock) {
+            if (startupFailed) {
+                pendingRunnables.decrementAndGet();
+                throw new IllegalStateException("Toolkit startup failed");
+            }
             if (!exiting && toolkitExit.get()) {
                 // Don't schedule a runnable after we have exited the toolkit
                 pendingRunnables.decrementAndGet();

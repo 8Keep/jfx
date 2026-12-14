@@ -71,6 +71,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -208,7 +209,7 @@ public final class QuantumToolkit extends Toolkit {
     private PulseTask               nextPulseRequested = new PulseTask(false);
     private AtomicBoolean           pulseRunning = new AtomicBoolean(false);
     private int                     inPulse = 0;
-    private CountDownLatch          launchLatch = new CountDownLatch(1);
+    private final CompletableFuture<Void> launch = new CompletableFuture<>();
 
     final int                       PULSE_INTERVAL = (int)(TimeUnit.SECONDS.toMillis(1L) / getRefreshRate());
     final int                       FULLSPEED_INTERVAL = 1;     // ms
@@ -298,11 +299,7 @@ public final class QuantumToolkit extends Toolkit {
             throw new RuntimeException(t);
         }
 
-        try {
-            launchLatch.await();
-        } catch (InterruptedException ie) {
-            ie.printStackTrace();
-        }
+        launch.join();
     }
 
     // restart the toolkit if previously terminated
@@ -329,8 +326,7 @@ public final class QuantumToolkit extends Toolkit {
         javafx.stage.Screen.getPrimary();
     }
 
-    // Called by Glass from Application.run()
-    void runToolkit() {
+    private void initToolkit() {
         Thread user = Thread.currentThread();
 
         if (!toolkitRunning.getAndSet(true)) {
@@ -376,7 +372,24 @@ public final class QuantumToolkit extends Toolkit {
         }
         // Initialize JavaFX scene graph
         initSceneGraph();
-        launchLatch.countDown();
+    }
+
+    // Called by Glass from Application.run()
+    void runToolkit() {
+        try {
+            initToolkit();
+        } catch (Throwable failure) {
+            try {
+                // GTK enters its native event loop after this callback returns.
+                // Queue termination so it cannot run before the loop starts.
+                Application.invokeLater(Application.GetApplication()::terminate);
+                dispose();
+            } finally {
+                launch.completeExceptionally(failure);
+            }
+            return;
+        }
+        launch.complete(null);
         try {
             Application.invokeAndWait(this.userRunnable);
             this.userRunnable = null;
@@ -547,6 +560,8 @@ public final class QuantumToolkit extends Toolkit {
     }
 
     private void stopTimer() {
+        // Startup can fail before Glass has created the timer.
+        if (pulseTimer == null) return;
         // Stop the timer in a try/catch so that an IllegalStateException won't
         // abort toolkit shutdown.
         try {
