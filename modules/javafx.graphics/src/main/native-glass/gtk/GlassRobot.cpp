@@ -41,7 +41,7 @@
 #define MOUSE_BACK_BTN 8
 #define MOUSE_FORWARD_BTN 9
 
-static void checkXTest(JNIEnv* env) {
+static bool checkXTest(JNIEnv* env) {
     int32_t major_opcode, first_event, first_error;
     int32_t  event_basep, error_basep, majorp, minorp;
     static int32_t isXTestAvailable;
@@ -51,9 +51,10 @@ static void checkXTest(JNIEnv* env) {
         isXTestAvailable = XQueryExtension(gdk_x11_get_default_xdisplay(), XTestExtensionName, &major_opcode, &first_event, &first_error);
         if (isXTestAvailable) {
             /* check if XTest version is OK */
-            XTestQueryExtension(gdk_x11_get_default_xdisplay(), &event_basep, &error_basep, &majorp, &minorp);
-            if (majorp < 2 || (majorp == 2 && minorp < 2)) {
-                    isXTestAvailable = False;
+            if (!XTestQueryExtension(gdk_x11_get_default_xdisplay(), &event_basep, &error_basep,
+                                     &majorp, &minorp) ||
+                    majorp < 2 || (majorp == 2 && minorp < 2)) {
+                isXTestAvailable = False;
             } else {
                 XTestGrabControl(gdk_x11_get_default_xdisplay(), True);
             }
@@ -62,9 +63,12 @@ static void checkXTest(JNIEnv* env) {
     }
     if (!isXTestAvailable) {
         jclass cls = env->FindClass("java/lang/UnsupportedOperationException");
-        if (env->ExceptionCheck()) return;
-        env->ThrowNew(cls, "Glass Robot needs XTest extension to work");
+        if (cls != NULL) {
+            env->ThrowNew(cls, "Glass Robot needs XTest extension to work");
+        }
+        return false;
     }
+    return true;
 }
 
 static void keyButton(jint code, gboolean press)
@@ -97,7 +101,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1keyPress
 {
     (void)obj;
 
-    checkXTest(env);
+    if (!checkXTest(env)) return;
     keyButton(code, TRUE);
 }
 
@@ -111,7 +115,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1keyRelease
 {
     (void)obj;
 
-    checkXTest(env);
+    if (!checkXTest(env)) return;
     keyButton(code, FALSE);
 }
 
@@ -125,8 +129,8 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1mouseMove
 {
     (void)obj;
 
+    if (!checkXTest(env)) return;
     Display *xdisplay = gdk_x11_get_default_xdisplay();
-    checkXTest(env);
     jfloat uiScale = getUIScale(gdk_screen_get_default());
     x = rint(x * uiScale);
     y = rint(y * uiScale);
@@ -169,7 +173,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1mousePress
 {
     (void)obj;
 
-    checkXTest(env);
+    if (!checkXTest(env)) return;
     mouseButtons(buttons, TRUE);
 }
 
@@ -183,7 +187,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1mouseRelease
 {
     (void)obj;
 
-    checkXTest(env);
+    if (!checkXTest(env)) return;
     mouseButtons(buttons, FALSE);
 }
 
@@ -197,12 +201,12 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1mouseWheel
 {
     (void)obj;
 
+    if (!checkXTest(env)) return;
     Display *xdisplay = gdk_x11_get_default_xdisplay();
     int repeat = abs(amt);
     int button = amt < 0 ? 4 : 5;
     int i;
 
-    checkXTest(env);
     for (i = 0; i < repeat; i++) {
         XTestFakeButtonEvent(xdisplay, button, True, CurrentTime);
         XTestFakeButtonEvent(xdisplay, button, False, CurrentTime);
