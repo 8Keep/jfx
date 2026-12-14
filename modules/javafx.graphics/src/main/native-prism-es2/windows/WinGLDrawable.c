@@ -33,8 +33,15 @@
 #include "../PrismES2Defs.h"
 #include "com_sun_prism_es2_WinGLDrawable.h"
 
-extern void printAndReleaseResources(HWND hwnd, HGLRC hglrc,
-        HDC hdc, LPCTSTR szAppName, char *message);
+// A window's pixel format may only be set once. Replacing a scene can
+// recreate the drawable without recreating its HWND.
+static BOOL ensureWindowPixelFormat(HDC hdc, int requested) {
+    int existing = GetPixelFormat(hdc);
+    if (existing != 0) {
+        return existing == requested;
+    }
+    return SetPixelFormat(hdc, requested, NULL);
+}
 
 /*
  * Class:     com_sun_prism_es2_WinGLDrawable
@@ -58,15 +65,19 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLDrawable_nCreateDrawable
     // TODO: Need to get the screen info in pfInfo to handle multi-monitor case. (JDK-8092267)
     hdc = GetDC(hwnd);
 
-    if (!SetPixelFormat(hdc, pfInfo->pixelFormat, NULL)) {
-        printAndReleaseResources(NULL, NULL, hdc, NULL,
-                "nCreateHdc: Failed in SetPixelFormat");
+    if (!hdc) {
+        return 0;
+    }
+    if (!ensureWindowPixelFormat(hdc, pfInfo->pixelFormat)) {
+        ReleaseDC(hwnd, hdc);
+        fprintf(stderr, "Prism: cannot set the requested window pixel format\n");
         return 0;
     }
 
     /* allocate the structure */
     dInfo = (DrawableInfo *) malloc(sizeof (DrawableInfo));
     if (dInfo == NULL) {
+        ReleaseDC(hwnd, hdc);
         fprintf(stderr, "nCreateDrawable: Failed in malloc\n");
         return 0;
     }
