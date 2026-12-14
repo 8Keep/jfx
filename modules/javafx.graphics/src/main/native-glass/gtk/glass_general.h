@@ -193,6 +193,8 @@ private:
     extern jfieldID jCursorPtr; // com.sun.glass.ui.Cursor#ptr
 
 #ifdef COMPILE_WAYLAND
+    extern char const * const GDK_WINDOW_DATA_RENDER_CONTEXT;
+    extern jmethodID jGtkWindowNotifyBufferScale;
     extern jmethodID jGtkWindowNotifyOutputScale;
 #endif
     extern jmethodID jGtkWindowNotifyStateChanged; // com.sun.glass.ui.gtk.GtkWindow#notifyStateChanged (I)V

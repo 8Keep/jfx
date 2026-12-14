@@ -285,6 +285,9 @@ if (project.findProperty("COMPILE_WAYLAND")?.toBoolean()) {
         component.ccFlags += "-DCOMPILE_WAYLAND"
         component.objectDirSuffix = "wayland"
     }
+    LINUX.glass.glassgtk3.linkFlags += "-lwayland-client"
+    LINUX.prismES2.nativeSource += file("${project("graphics").projectDir}/src/main/native-prism-es2/wayland")
+    LINUX.prismES2.linkFlags += ["-lEGL", "-lwayland-client", "-lwayland-egl"]
 }
 LINUX.prismES2.lib = "prism_es2"
 

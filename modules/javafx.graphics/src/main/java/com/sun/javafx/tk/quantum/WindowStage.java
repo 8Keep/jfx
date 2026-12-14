@@ -296,6 +296,7 @@ public class WindowStage extends GlassStage {
             GlassScene newScene = getViewScene();
             View view = newScene.getPlatformView();
             QuantumToolkit.runWithRenderLock(() -> {
+                invalidatePendingPaint(oldScene);
                 platformWindow.setView(view);
                 if (oldScene != null) oldScene.updateSceneState();
                 newScene.updateSceneState();
@@ -306,6 +307,7 @@ public class WindowStage extends GlassStage {
                 // platformWindow can be null here, if this window is owned,
                 // and its owner is being closed.
                 if (platformWindow != null) {
+                    invalidatePendingPaint(oldScene);
                     platformWindow.setView(null);
                 }
                 if (oldScene != null) {
@@ -317,6 +319,13 @@ public class WindowStage extends GlassStage {
         if (oldScene != null) {
             disposeScenePainter((ViewScene) oldScene);
         }
+    }
+
+    // A queued paint may still refer to a visible surface. Invalidate it
+    // under the render lock before a native hide or detach can destroy it.
+    private static void invalidatePendingPaint(GlassScene scene) {
+        SceneState state = scene == null ? null : scene.getSceneState();
+        if (state != null) state.markWindowHidden();
     }
 
     private static void disposeScenePainter(ViewScene oldScene) {
@@ -542,6 +551,7 @@ public class WindowStage extends GlassStage {
             // platformWindow can be null here, if this window is owned,
             // and its owner is being closed.
             if (platformWindow != null) {
+                if (!visible) invalidatePendingPaint(getScene());
                 platformWindow.setVisible(visible);
             }
             super.setVisible(visible);

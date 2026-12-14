@@ -39,6 +39,9 @@
 #include <X11/extensions/shape.h>
 #include <cairo.h>
 #include <cairo-xlib.h>
+#ifdef COMPILE_WAYLAND
+#include <wayland-client.h>
+#endif
 #include <gdk/gdkx.h>
 #include <gdk/gdk.h>
 #ifdef GLASS_GTK3
@@ -67,6 +70,51 @@ GdkWindow* WindowContextBase::get_gdk_window(){
 GdkWindow* WindowContextBase::get_input_window() {
     GdkWindow *input = content ? gtk_widget_get_window(content) : NULL;
     return input ? input : gdk_window;
+}
+
+// Keep GTK decorations and Prism buffers on distinct Wayland surfaces.
+// GDK owns the parent/child commit order. Prism only borrows the child.
+GdkWindow* WindowContextBase::get_render_window() {
+#ifdef COMPILE_WAYLAND
+    if (!render_window && content && gtk_widget_get_mapped(gtk_widget)) {
+        GtkAllocation area;
+        gtk_widget_get_allocation(content, &area);
+        GdkWindowAttr attr = {};
+        attr.window_type = GDK_WINDOW_SUBSURFACE;
+        attr.wclass = GDK_INPUT_OUTPUT;
+        attr.visual = gdk_window_get_visual(gdk_window);
+        attr.x = area.x;
+        attr.y = area.y;
+        attr.width = area.width;
+        attr.height = area.height;
+        render_window = gdk_window_new(NULL, &attr, GDK_WA_X | GDK_WA_Y | GDK_WA_VISUAL);
+        if (!render_window) return NULL;
+        gdk_window_set_transient_for(render_window, gdk_window);
+        cairo_region_t *empty = cairo_region_create();
+        gdk_window_input_shape_combine_region(render_window, empty, 0, 0);
+        cairo_region_destroy(empty);
+        gdk_window_show(render_window);
+        // GDK sets the buffer scale on resize or when attaching its own
+        // buffer. A new EGL surface may have neither before its first swap.
+        int scale = gdk_window_get_scale_factor(render_window);
+        wl_surface *surface = gdk_wayland_window_get_wl_surface(render_window);
+        if (surface && scale > 1) wl_surface_set_buffer_scale(surface, scale);
+        g_object_set_data(G_OBJECT(render_window), GDK_WINDOW_DATA_RENDER_CONTEXT, this);
+        mainEnv->CallVoidMethod(jwindow, jGtkWindowNotifyBufferScale, scale, JNI_FALSE);
+        CHECK_JNI_EXCEPTION_RET(mainEnv, NULL)
+    }
+#endif
+    return render_window;
+}
+
+void WindowContextBase::release_render_window() {
+    if (render_window) {
+#ifdef COMPILE_WAYLAND
+        g_object_set_data(G_OBJECT(render_window), GDK_WINDOW_DATA_RENDER_CONTEXT, NULL);
+#endif
+        gdk_window_destroy(render_window);
+        render_window = NULL;
+    }
 }
 
 jobject WindowContextBase::get_jview() {
@@ -636,6 +684,7 @@ void WindowContextBase::set_visible(bool visible) {
     if (visible) {
         gtk_widget_show(gtk_widget);
     } else {
+        release_render_window();
         gtk_widget_hide(gtk_widget);
         if (jview && is_mouse_entered) {
             is_mouse_entered = false;
@@ -674,6 +723,10 @@ bool WindowContextBase::set_view(jobject view) {
         mainEnv->DeleteGlobalRef(jview);
     }
 
+    // setView runs under the Quantum render lock. Retire the EGL child
+    // after the EXIT callback so that the next view gets its own surface,
+    // even when the parent window remains mapped.
+    release_render_window();
     if (software_frame) {
         release_software_frame();
         gtk_widget_queue_draw(content);
@@ -769,6 +822,7 @@ bool WindowContextBase::get_window_edge(int x, int y, GdkWindowEdge* window_edge
 }
 
 WindowContextBase::~WindowContextBase() {
+    release_render_window();
     disableIME();
     gtk_widget_destroy(gtk_widget);
     release_software_frame();
@@ -1121,6 +1175,9 @@ void WindowContextTop::allocate_content(GtkAllocation *area) {
         set_cached_extents(geometry.extents);
     }
     if (!gdk_window) return;
+    if (render_window) {
+        gdk_window_move_resize(render_window, area->x, area->y, area->width, area->height);
+    }
     GdkEventConfigure event = {};
     event.width = area->width;
     event.height = area->height;

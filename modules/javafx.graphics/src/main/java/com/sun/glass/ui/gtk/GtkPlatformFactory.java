@@ -36,6 +36,11 @@ import com.sun.glass.ui.delegate.MenuItemDelegate;
 
 public final class GtkPlatformFactory extends PlatformFactory {
 
+    // The renderer is initialized after Glass has opened the GTK connection.
+    public static long getWaylandDisplay() {
+        return GtkApplication.display;
+    }
+
     @Override public Application createApplication(){
         return new GtkApplication();
     }

@@ -23,3 +23,24 @@ and the fallback path when the launcher passes a connected Wayland socket.
 This is a stage rendering prototype. Placement, popups, input methods,
 drag and drop, accessibility, transparent stages, mixed-DPI output changes
 and embedding require more work. No desktop integration API is proposed.
+
+## EGL on Wayland
+
+Install EGL and Wayland client development headers in addition to the GTK
+prerequisites. The same build now probes ES2 first and falls back to SW
+when the probe fails. Run the compositor tests with no arguments for both
+pipelines. For example, a software Mesa setup can use the following commands.
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=true python3 apps/toys/Wayland/test-weston.py
+bash apps/toys/Wayland/run.sh es2 --stress --check-size
+```
+
+Glass owns GTK's connection and the rendering subsurface. Prism renders to
+the usual retained ES2 texture and draws or resolves it into the EGL buffer.
+An opaque stage using PresentingPainter requires no extra CPU readback.
+The driver and compositor can still make copies. The probe requires a
+separate connection and a configuration supporting a zero swap interval.
+With an inherited WAYLAND_SOCKET, use the normal ES2/SW fallback order.
+A failure creating the real context after the probe is reported to the
+caller. Restart with SW in that case.

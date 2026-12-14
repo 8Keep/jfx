@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -167,107 +167,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_X11GLContext_nInitialize
     ctxInfo->display = display;
     ctxInfo->context = ctx;
 
-    /* set function pointers */
-    ctxInfo->glActiveTexture = (PFNGLACTIVETEXTUREPROC)
-            dlsym(RTLD_DEFAULT, "glActiveTexture");
-    ctxInfo->glAttachShader = (PFNGLATTACHSHADERPROC)
-            dlsym(RTLD_DEFAULT, "glAttachShader");
-    ctxInfo->glBindAttribLocation = (PFNGLBINDATTRIBLOCATIONPROC)
-            dlsym(RTLD_DEFAULT, "glBindAttribLocation");
-    ctxInfo->glBindFramebuffer = (PFNGLBINDFRAMEBUFFERPROC)
-            dlsym(RTLD_DEFAULT, "glBindFramebuffer");
-    ctxInfo->glBindRenderbuffer = (PFNGLBINDRENDERBUFFERPROC)
-            dlsym(RTLD_DEFAULT, "glBindRenderbuffer");
-    ctxInfo->glCheckFramebufferStatus = (PFNGLCHECKFRAMEBUFFERSTATUSPROC)
-            dlsym(RTLD_DEFAULT, "glCheckFramebufferStatus");
-    ctxInfo->glCreateProgram = (PFNGLCREATEPROGRAMPROC)
-            dlsym(RTLD_DEFAULT, "glCreateProgram");
-    ctxInfo->glCreateShader = (PFNGLCREATESHADERPROC)
-            dlsym(RTLD_DEFAULT, "glCreateShader");
-    ctxInfo->glCompileShader = (PFNGLCOMPILESHADERPROC)
-            dlsym(RTLD_DEFAULT, "glCompileShader");
-    ctxInfo->glDeleteBuffers = (PFNGLDELETEBUFFERSPROC)
-            dlsym(RTLD_DEFAULT, "glDeleteBuffers");
-    ctxInfo->glDeleteFramebuffers = (PFNGLDELETEFRAMEBUFFERSPROC)
-            dlsym(RTLD_DEFAULT, "glDeleteFramebuffers");
-    ctxInfo->glDeleteProgram = (PFNGLDELETEPROGRAMPROC)
-            dlsym(RTLD_DEFAULT, "glDeleteProgram");
-    ctxInfo->glDeleteRenderbuffers = (PFNGLDELETERENDERBUFFERSPROC)
-            dlsym(RTLD_DEFAULT, "glDeleteRenderbuffers");
-    ctxInfo->glDeleteShader = (PFNGLDELETESHADERPROC)
-            dlsym(RTLD_DEFAULT, "glDeleteShader");
-    ctxInfo->glDetachShader = (PFNGLDETACHSHADERPROC)
-            dlsym(RTLD_DEFAULT, "glDetachShader");
-    ctxInfo->glDisableVertexAttribArray = (PFNGLDISABLEVERTEXATTRIBARRAYPROC)
-            dlsym(RTLD_DEFAULT, "glDisableVertexAttribArray");
-    ctxInfo->glEnableVertexAttribArray = (PFNGLENABLEVERTEXATTRIBARRAYPROC)
-            dlsym(RTLD_DEFAULT, "glEnableVertexAttribArray");
-    ctxInfo->glFramebufferRenderbuffer = (PFNGLFRAMEBUFFERRENDERBUFFERPROC)
-            dlsym(RTLD_DEFAULT, "glFramebufferRenderbuffer");
-    ctxInfo->glFramebufferTexture2D = (PFNGLFRAMEBUFFERTEXTURE2DPROC)
-            dlsym(RTLD_DEFAULT, "glFramebufferTexture2D");
-    ctxInfo->glGenFramebuffers = (PFNGLGENFRAMEBUFFERSPROC)
-            dlsym(RTLD_DEFAULT, "glGenFramebuffers");
-    ctxInfo->glGenRenderbuffers = (PFNGLGENRENDERBUFFERSPROC)
-            dlsym(RTLD_DEFAULT, "glGenRenderbuffers");
-    ctxInfo->glGetProgramiv = (PFNGLGETPROGRAMIVPROC)
-            dlsym(RTLD_DEFAULT, "glGetProgramiv");
-    ctxInfo->glGetShaderiv = (PFNGLGETSHADERIVPROC)
-            dlsym(RTLD_DEFAULT, "glGetShaderiv");
-    ctxInfo->glGetUniformLocation = (PFNGLGETUNIFORMLOCATIONPROC)
-            dlsym(RTLD_DEFAULT, "glGetUniformLocation");
-    ctxInfo->glLinkProgram = (PFNGLLINKPROGRAMPROC)
-            dlsym(RTLD_DEFAULT, "glLinkProgram");
-    ctxInfo->glRenderbufferStorage = (PFNGLRENDERBUFFERSTORAGEPROC)
-            dlsym(RTLD_DEFAULT, "glRenderbufferStorage");
-    ctxInfo->glShaderSource = (PFNGLSHADERSOURCEPROC)
-            dlsym(RTLD_DEFAULT, "glShaderSource");
-    ctxInfo->glUniform1f = (PFNGLUNIFORM1FPROC)
-            dlsym(RTLD_DEFAULT, "glUniform1f");
-    ctxInfo->glUniform2f = (PFNGLUNIFORM2FPROC)
-            dlsym(RTLD_DEFAULT, "glUniform2f");
-    ctxInfo->glUniform3f = (PFNGLUNIFORM3FPROC)
-            dlsym(RTLD_DEFAULT, "glUniform3f");
-    ctxInfo->glUniform4f = (PFNGLUNIFORM4FPROC)
-            dlsym(RTLD_DEFAULT, "glUniform4f");
-    ctxInfo->glUniform4fv = (PFNGLUNIFORM4FVPROC)
-            dlsym(RTLD_DEFAULT, "glUniform4fv");
-    ctxInfo->glUniform1i = (PFNGLUNIFORM1IPROC)
-            dlsym(RTLD_DEFAULT, "glUniform1i");
-    ctxInfo->glUniform2i = (PFNGLUNIFORM2IPROC)
-            dlsym(RTLD_DEFAULT, "glUniform2i");
-    ctxInfo->glUniform3i = (PFNGLUNIFORM3IPROC)
-            dlsym(RTLD_DEFAULT, "glUniform3i");
-    ctxInfo->glUniform4i = (PFNGLUNIFORM4IPROC)
-            dlsym(RTLD_DEFAULT, "glUniform4i");
-    ctxInfo->glUniform4iv = (PFNGLUNIFORM4IVPROC)
-            dlsym(RTLD_DEFAULT, "glUniform4iv");
-    ctxInfo->glUniformMatrix4fv = (PFNGLUNIFORMMATRIX4FVPROC)
-            dlsym(RTLD_DEFAULT, "glUniformMatrix4fv");
-    ctxInfo->glUseProgram = (PFNGLUSEPROGRAMPROC)
-            dlsym(RTLD_DEFAULT, "glUseProgram");
-    ctxInfo->glValidateProgram = (PFNGLVALIDATEPROGRAMPROC)
-            dlsym(RTLD_DEFAULT, "glValidateProgram");
-    ctxInfo->glVertexAttribPointer = (PFNGLVERTEXATTRIBPOINTERPROC)
-            dlsym(RTLD_DEFAULT, "glVertexAttribPointer");
-    ctxInfo->glGenBuffers = (PFNGLGENBUFFERSPROC)
-            dlsym(RTLD_DEFAULT, "glGenBuffers");
-    ctxInfo->glBindBuffer = (PFNGLBINDBUFFERPROC)
-            dlsym(RTLD_DEFAULT, "glBindBuffer");
-    ctxInfo->glBufferData = (PFNGLBUFFERDATAPROC)
-            dlsym(RTLD_DEFAULT, "glBufferData");
-    ctxInfo->glBufferSubData = (PFNGLBUFFERSUBDATAPROC)
-            dlsym(RTLD_DEFAULT, "glBufferSubData");
-    ctxInfo->glGetShaderInfoLog = (PFNGLGETSHADERINFOLOGPROC)
-            dlsym(RTLD_DEFAULT, "glGetShaderInfoLog");
-    ctxInfo->glGetProgramInfoLog = (PFNGLGETPROGRAMINFOLOGPROC)
-            dlsym(RTLD_DEFAULT, "glGetProgramInfoLog");
-    ctxInfo->glTexImage2DMultisample = (PFNGLTEXIMAGE2DMULTISAMPLEPROC)
-            dlsym(RTLD_DEFAULT,"glTexImage2DMultisample");
-    ctxInfo->glRenderbufferStorageMultisample = (PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC)
-            dlsym(RTLD_DEFAULT,"glRenderbufferStorageMultisample");
-    ctxInfo->glBlitFramebuffer = (PFNGLBLITFRAMEBUFFERPROC)
-            dlsym(RTLD_DEFAULT,"glBlitFramebuffer");
+    initLinuxGLFunctions(ctxInfo, NULL);
 
     if (isExtensionSupported(ctxInfo->glxExtensionStr,
             "GLX_SGI_swap_control")) {
@@ -336,4 +236,72 @@ JNIEXPORT void JNICALL Java_com_sun_prism_es2_X11GLContext_nMakeCurrent
     if (ctxInfo->glXSwapIntervalSGI != NULL) {
         ctxInfo->glXSwapIntervalSGI(interval);
     }
+}
+
+// Keep GLX's desktop symbol lookup. EGL can supply its dispatch functions
+// directly, including functions not exported by the desktop GL library.
+// Return the first missing required function to callers that probe support.
+const char *initLinuxGLFunctions(ContextInfo *ctxInfo, LinuxGLResolver resolve) {
+    const char *missing = NULL;
+#define LOAD_GL(name, type) do {                                             \
+        ctxInfo->name = resolve ? (type) resolve(#name) : NULL;               \
+        if (!ctxInfo->name) ctxInfo->name = (type) dlsym(RTLD_DEFAULT, #name);\
+        if (!ctxInfo->name && !missing) missing = #name;                       \
+    } while (0)
+
+    LOAD_GL(glActiveTexture, PFNGLACTIVETEXTUREPROC);
+    LOAD_GL(glAttachShader, PFNGLATTACHSHADERPROC);
+    LOAD_GL(glBindAttribLocation, PFNGLBINDATTRIBLOCATIONPROC);
+    LOAD_GL(glBindFramebuffer, PFNGLBINDFRAMEBUFFERPROC);
+    LOAD_GL(glBindRenderbuffer, PFNGLBINDRENDERBUFFERPROC);
+    LOAD_GL(glCheckFramebufferStatus, PFNGLCHECKFRAMEBUFFERSTATUSPROC);
+    LOAD_GL(glCreateProgram, PFNGLCREATEPROGRAMPROC);
+    LOAD_GL(glCreateShader, PFNGLCREATESHADERPROC);
+    LOAD_GL(glCompileShader, PFNGLCOMPILESHADERPROC);
+    LOAD_GL(glDeleteBuffers, PFNGLDELETEBUFFERSPROC);
+    LOAD_GL(glDeleteFramebuffers, PFNGLDELETEFRAMEBUFFERSPROC);
+    LOAD_GL(glDeleteProgram, PFNGLDELETEPROGRAMPROC);
+    LOAD_GL(glDeleteRenderbuffers, PFNGLDELETERENDERBUFFERSPROC);
+    LOAD_GL(glDeleteShader, PFNGLDELETESHADERPROC);
+    LOAD_GL(glDetachShader, PFNGLDETACHSHADERPROC);
+    LOAD_GL(glDisableVertexAttribArray, PFNGLDISABLEVERTEXATTRIBARRAYPROC);
+    LOAD_GL(glEnableVertexAttribArray, PFNGLENABLEVERTEXATTRIBARRAYPROC);
+    LOAD_GL(glFramebufferRenderbuffer, PFNGLFRAMEBUFFERRENDERBUFFERPROC);
+    LOAD_GL(glFramebufferTexture2D, PFNGLFRAMEBUFFERTEXTURE2DPROC);
+    LOAD_GL(glGenFramebuffers, PFNGLGENFRAMEBUFFERSPROC);
+    LOAD_GL(glGenRenderbuffers, PFNGLGENRENDERBUFFERSPROC);
+    LOAD_GL(glGetProgramiv, PFNGLGETPROGRAMIVPROC);
+    LOAD_GL(glGetShaderiv, PFNGLGETSHADERIVPROC);
+    LOAD_GL(glGetUniformLocation, PFNGLGETUNIFORMLOCATIONPROC);
+    LOAD_GL(glLinkProgram, PFNGLLINKPROGRAMPROC);
+    LOAD_GL(glRenderbufferStorage, PFNGLRENDERBUFFERSTORAGEPROC);
+    LOAD_GL(glShaderSource, PFNGLSHADERSOURCEPROC);
+    LOAD_GL(glUniform1f, PFNGLUNIFORM1FPROC);
+    LOAD_GL(glUniform2f, PFNGLUNIFORM2FPROC);
+    LOAD_GL(glUniform3f, PFNGLUNIFORM3FPROC);
+    LOAD_GL(glUniform4f, PFNGLUNIFORM4FPROC);
+    LOAD_GL(glUniform4fv, PFNGLUNIFORM4FVPROC);
+    LOAD_GL(glUniform1i, PFNGLUNIFORM1IPROC);
+    LOAD_GL(glUniform2i, PFNGLUNIFORM2IPROC);
+    LOAD_GL(glUniform3i, PFNGLUNIFORM3IPROC);
+    LOAD_GL(glUniform4i, PFNGLUNIFORM4IPROC);
+    LOAD_GL(glUniform4iv, PFNGLUNIFORM4IVPROC);
+    LOAD_GL(glUniformMatrix4fv, PFNGLUNIFORMMATRIX4FVPROC);
+    LOAD_GL(glUseProgram, PFNGLUSEPROGRAMPROC);
+    LOAD_GL(glValidateProgram, PFNGLVALIDATEPROGRAMPROC);
+    LOAD_GL(glVertexAttribPointer, PFNGLVERTEXATTRIBPOINTERPROC);
+    LOAD_GL(glGenBuffers, PFNGLGENBUFFERSPROC);
+    LOAD_GL(glBindBuffer, PFNGLBINDBUFFERPROC);
+    LOAD_GL(glBufferData, PFNGLBUFFERDATAPROC);
+    LOAD_GL(glBufferSubData, PFNGLBUFFERSUBDATAPROC);
+    LOAD_GL(glGetShaderInfoLog, PFNGLGETSHADERINFOLOGPROC);
+    LOAD_GL(glGetProgramInfoLog, PFNGLGETPROGRAMINFOLOGPROC);
+    LOAD_GL(glRenderbufferStorageMultisample, PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC);
+    LOAD_GL(glBlitFramebuffer, PFNGLBLITFRAMEBUFFERPROC);
+#undef LOAD_GL
+    // Prism uses multisample renderbuffers. The optional GL 3.2 texture
+    // entry point isn't needed by GLContext.c on GL 2.1 / GL 3.0 devices.
+    ctxInfo->glTexImage2DMultisample = (PFNGLTEXIMAGE2DMULTISAMPLEPROC)
+            dlsym(RTLD_DEFAULT, "glTexImage2DMultisample");
+    return missing;
 }

@@ -167,6 +167,7 @@ public:
     virtual bool set_view(jobject) = 0;
 
     virtual GdkWindow *get_gdk_window() = 0;
+    virtual GdkWindow *get_render_window() = 0;
     virtual GdkWindow *get_input_window() = 0;
     virtual bool is_content_window(GdkWindow *window) = 0;
     virtual GtkWindow *get_gtk_window() = 0;
@@ -201,7 +202,9 @@ protected:
     GtkWidget* gtk_widget;
     GdkWindow* gdk_window = NULL;
     GtkWidget* content = NULL;
+    GdkWindow* render_window = NULL;
     cairo_surface_t* software_frame = NULL;
+    void release_render_window();
     void release_software_frame();
     unsigned char *prepare_software_frame(jint width, jint height);
     void queue_software_frame();
@@ -245,6 +248,7 @@ public:
     bool paint_software_array(JNIEnv*, jarray, jint, jint, jint, bool);
     void draw_content(cairo_t *context);
     GdkWindow *get_gdk_window();
+    GdkWindow *get_render_window();
     GdkWindow *get_input_window();
     bool is_content_window(GdkWindow *window) {
         return content && gtk_widget_get_window(content) == window;

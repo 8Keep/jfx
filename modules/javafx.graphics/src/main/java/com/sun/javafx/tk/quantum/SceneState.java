@@ -86,6 +86,11 @@ class SceneState extends PresentableState {
         return getWindow() != null && getView() != null && !isViewClosed() && getWidth() > 0 && getHeight() > 0;
     }
 
+    // Called under the render lock before the native window is unmapped.
+    void markWindowHidden() {
+        isWindowVisible = false;
+    }
+
     /** Updates the state of this object based on the current
      * state of the glass scene.
      *

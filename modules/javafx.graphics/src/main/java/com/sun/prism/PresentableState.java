@@ -371,7 +371,7 @@ public abstract class PresentableState {
             isWindowMinimized = window.isMinimized();
             update(window.getPlatformScaleX(), window.getPlatformScaleY(),
                    window.getRenderScaleX(),   window.getRenderScaleY(),
-                   window.getOutputScaleX(),   window.getOutputScaleY());
+                   window.getBufferScaleX(),   window.getBufferScaleY());
             Screen screen = window.getScreen();
             if (screen != null) {
                 // note only used by Embedded Z order painting

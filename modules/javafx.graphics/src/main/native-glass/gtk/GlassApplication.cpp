@@ -212,6 +212,12 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1init
     if (GDK_IS_X11_DISPLAY(display)) {
         glass_gdk_x11_display_set_window_scale(display, 1);
     }
+#ifdef COMPILE_WAYLAND
+    if (GDK_IS_WAYLAND_DISPLAY(display)) {
+        env->SetStaticLongField(jApplicationCls, jApplicationDisplay,
+                                (jlong) gdk_wayland_display_get_wl_display(display));
+    }
+#endif
     gdk_event_handler_set(process_events, NULL, NULL);
 
     GdkScreen *default_gdk_screen = gdk_screen_get_default();
@@ -497,6 +503,22 @@ static void process_events(GdkEvent* event, gpointer data)
     if (window && gdk_window_is_destroyed(window)) return;
     WindowContext *ctx = window != NULL ? (WindowContext*)
         g_object_get_data(G_OBJECT(window), GDK_WINDOW_DATA_CONTEXT) : NULL;
+
+#ifdef COMPILE_WAYLAND
+    // GDK configures the EGL child independently when its output scale
+    // changes, even if the GTK toplevel's allocation and scale stay fixed.
+    if (!ctx && window && event->type == GDK_CONFIGURE) {
+        auto *owner = static_cast<WindowContext *>(
+                g_object_get_data(G_OBJECT(window), GDK_WINDOW_DATA_RENDER_CONTEXT));
+        if (owner && owner->get_jwindow()) {
+            EventsCounterHelper helper(owner);
+            mainEnv->CallVoidMethod(owner->get_jwindow(), jGtkWindowNotifyBufferScale,
+                                    gdk_window_get_scale_factor(window), JNI_TRUE);
+            CHECK_JNI_EXCEPTION(mainEnv)
+            return;
+        }
+    }
+#endif
 
     if (window && !GDK_IS_X11_DISPLAY(gdk_window_get_display(window))) {
         switch (event->type) {

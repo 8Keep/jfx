@@ -95,7 +95,7 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
         this.msaa = pState.isMSAA();
         long nativeWindow = pState.getNativeWindow();
         drawable = ES2Pipeline.glFactory.createGLDrawable(
-                nativeWindow, context.getPixelFormat());
+                nativeWindow, context.getPixelFormat(), pState.getOutputWidth(), pState.getOutputHeight());
     }
 
     @Override
@@ -150,6 +150,14 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
                     g.blit(stableBackbuffer, null,
                             0, 0, sw, sh, 0, dh, dw, 0);
                 } else {
+                    // With HiDPI disabled a Wayland buffer can still be an
+                    // integer multiple of the scene. Replicate each pixel.
+                    // Linear filtering here samples across the opposite edge
+                    // of the CLAMP_NOT_NEEDED backbuffer.
+                    if (!PrismSettings.allowHiDPIScaling) {
+                        stableBackbuffer.setLinearFiltering(!(dw > sw && dh > sh &&
+                                dw % sw == 0 && dh % sh == 0));
+                    }
                     drawTexture(g, stableBackbuffer,
                                 0, 0, dw, dh, 0, 0, sw, sh);
                 }
@@ -193,6 +201,7 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
 
     @Override
     public ES2Graphics createGraphics() {
+        drawable.resize(pState.getOutputWidth(), pState.getOutputHeight());
         context.makeCurrent(drawable);
 
         nativeDestHandle = pState.getNativeFrameBuffer();

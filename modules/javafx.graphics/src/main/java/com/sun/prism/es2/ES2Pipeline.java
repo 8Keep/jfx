@@ -194,6 +194,7 @@ public class ES2Pipeline extends GraphicsPipeline {
             _default.dispose();
         }
         super.dispose();
+        glFactory.dispose();
     }
 
     @Override
@@ -208,7 +209,7 @@ public class ES2Pipeline extends GraphicsPipeline {
 
     @Override
     public boolean isVsyncSupported() {
-        return true;
+        return glFactory.isVsyncSupported();
     }
 
     @Override

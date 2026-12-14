@@ -2,14 +2,14 @@
 # Run from a Linux build tree or from the unpacked test kit. Requires JDK 25+.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-pipeline=${1:-sw}
+pipeline=${1:-es2}
 if (( $# )); then shift; fi
 export GDK_BACKEND=wayland
 unset DISPLAY
 options=(--enable-native-access=javafx.graphics -Dprism.verbose=true)
 case "$pipeline" in
-    sw) options+=("-Dprism.order=$pipeline") ;;
-    *) echo "Usage: $0 [sw] [--stress] [--check-size] [--kiosk] [--handoff]" >&2; exit 2 ;;
+    es2|sw) options+=("-Dprism.order=$pipeline") ;;
+    *) echo "Usage: $0 [es2|sw] [--stress] [--check-size] [--kiosk] [--handoff]" >&2; exit 2 ;;
 esac
 if [[ -d "$here/lib" ]]; then
     modules="$here/lib"

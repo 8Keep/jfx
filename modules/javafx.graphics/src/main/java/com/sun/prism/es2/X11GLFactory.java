@@ -131,11 +131,6 @@ class X11GLFactory extends GLFactory {
 
     @Override
     boolean initialize(Class psClass, Attributes attrs) {
-        // The GTK Wayland backend cannot use GLX windows. Let Prism try SW.
-        if (com.sun.glass.ui.GlassPlatform.isGtk()
-                && "wayland".equals(System.getenv("GDK_BACKEND")) && nWaylandEnabled()) {
-            return false;
-        }
 
         // holds the list of attributes to be translated for native call
         int attrArr[] = new int[GLPixelFormat.Attributes.NUM_ITEMS];
