@@ -24,6 +24,7 @@
  */
 package com.sun.glass.ui.gtk;
 
+import com.sun.glass.ui.Application;
 import com.sun.glass.ui.Cursor;
 import com.sun.glass.events.WindowEvent;
 import com.sun.glass.ui.HeaderButtonMetrics;
@@ -115,7 +116,10 @@ class GtkWindow extends Window {
     @Override
     protected native void _toBack(long ptr);
 
-    protected native long _getNativeWindowImpl(long ptr);
+    private final boolean waylandEgl = Application.getDeviceDetails() != null
+            && Boolean.TRUE.equals(Application.getDeviceDetails().get("WaylandEGL"));
+
+    private native long _getNativeWindowImpl(long ptr, boolean forEgl);
 
     private native void _showSystemMenu(long ptr, int x, int y);
 
@@ -168,13 +172,13 @@ class GtkWindow extends Window {
     private native void _setCustomCursor(long ptr, Cursor cursor);
 
     /**
-     * The lowest level (X11) window handle.
+     * The native window handle.
      * (Used in prism to create GLContext)
-     * @return X11 Window handle is returned.
+     * @return an XID on X11 or a borrowed wl_surface pointer on Wayland.
      */
     @Override
     public long getNativeWindow() {
-        return _getNativeWindowImpl(super.getNativeWindow());
+        return _getNativeWindowImpl(super.getNativeWindow(), waylandEgl);
     }
 
     @Override
@@ -198,7 +202,7 @@ class GtkWindow extends Window {
     @Override
     public long getRawHandle() {
         long ptr = super.getRawHandle();
-        return ptr == 0L ? 0L : _getNativeWindowImpl(ptr);
+        return ptr == 0L ? 0L : _getNativeWindowImpl(ptr, false);
     }
 
     /**

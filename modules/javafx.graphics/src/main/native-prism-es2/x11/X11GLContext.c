@@ -167,6 +167,79 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_X11GLContext_nInitialize
     ctxInfo->display = display;
     ctxInfo->context = ctx;
 
+    initLinuxGLFunctions(ctxInfo);
+
+    if (isExtensionSupported(ctxInfo->glxExtensionStr,
+            "GLX_SGI_swap_control")) {
+        ctxInfo->glXSwapIntervalSGI = (PFNGLXSWAPINTERVALSGIPROC)
+                dlsym(RTLD_DEFAULT, "glXSwapIntervalSGI");
+
+        if (ctxInfo->glXSwapIntervalSGI == NULL) {
+            ctxInfo->glXSwapIntervalSGI = (PFNGLXSWAPINTERVALSGIPROC)
+                glXGetProcAddress((const GLubyte *)"glXSwapIntervalSGI");
+        }
+
+    }
+
+    // initialize platform states and properties to match
+    // cached states and properties
+    if (ctxInfo->glXSwapIntervalSGI != NULL) {
+        ctxInfo->glXSwapIntervalSGI(0);
+    }
+    ctxInfo->state.vSyncEnabled = JNI_FALSE;
+    ctxInfo->vSyncRequested = vSyncRequested;
+
+    initState(ctxInfo);
+
+    // Release context once we are all done
+    glXMakeCurrent(display, None, NULL);
+
+    return ptr_to_jlong(ctxInfo);
+}
+
+/*
+ * Class:     com_sun_prism_es2_X11GLContext
+ * Method:    nGetNativeHandle
+ * Signature: (J)J
+ */
+JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_X11GLContext_nGetNativeHandle
+(JNIEnv *env, jclass class, jlong nativeCtxInfo) {
+    ContextInfo *ctxInfo = (ContextInfo *) jlong_to_ptr(nativeCtxInfo);
+    if (ctxInfo == NULL) {
+        return 0;
+    }
+    return ptr_to_jlong(ctxInfo->context);
+}
+
+/*
+ * Class:     com_sun_prism_es2_X11GLContext
+ * Method:    nMakeCurrent
+ * Signature: (JJ)V
+ */
+JNIEXPORT void JNICALL Java_com_sun_prism_es2_X11GLContext_nMakeCurrent
+(JNIEnv *env, jclass class, jlong nativeCtxInfo, jlong nativeDInfo) {
+    ContextInfo *ctxInfo = (ContextInfo *) jlong_to_ptr(nativeCtxInfo);
+    DrawableInfo *dInfo = (DrawableInfo *) jlong_to_ptr(nativeDInfo);
+    int interval;
+    jboolean vSyncNeeded;
+
+    if (!glXMakeCurrent(ctxInfo->display, dInfo->win, ctxInfo->context)) {
+        fprintf(stderr, "Failed in glXMakeCurrent");
+    }
+
+    vSyncNeeded = ctxInfo->vSyncRequested && dInfo->onScreen;
+    if (vSyncNeeded == ctxInfo->state.vSyncEnabled) {
+        return;
+    }
+    interval = (vSyncNeeded) ? 1 : 0;
+    ctxInfo->state.vSyncEnabled = vSyncNeeded;
+    if (ctxInfo->glXSwapIntervalSGI != NULL) {
+        ctxInfo->glXSwapIntervalSGI(interval);
+    }
+}
+
+// GLX and EGL use the same desktop OpenGL dispatch table on Linux.
+void initLinuxGLFunctions(ContextInfo *ctxInfo) {
     /* set function pointers */
     ctxInfo->glActiveTexture = (PFNGLACTIVETEXTUREPROC)
             dlsym(RTLD_DEFAULT, "glActiveTexture");
@@ -268,72 +341,4 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_X11GLContext_nInitialize
             dlsym(RTLD_DEFAULT,"glRenderbufferStorageMultisample");
     ctxInfo->glBlitFramebuffer = (PFNGLBLITFRAMEBUFFERPROC)
             dlsym(RTLD_DEFAULT,"glBlitFramebuffer");
-
-    if (isExtensionSupported(ctxInfo->glxExtensionStr,
-            "GLX_SGI_swap_control")) {
-        ctxInfo->glXSwapIntervalSGI = (PFNGLXSWAPINTERVALSGIPROC)
-                dlsym(RTLD_DEFAULT, "glXSwapIntervalSGI");
-
-        if (ctxInfo->glXSwapIntervalSGI == NULL) {
-            ctxInfo->glXSwapIntervalSGI = (PFNGLXSWAPINTERVALSGIPROC)
-                glXGetProcAddress((const GLubyte *)"glXSwapIntervalSGI");
-        }
-
-    }
-
-    // initialize platform states and properties to match
-    // cached states and properties
-    if (ctxInfo->glXSwapIntervalSGI != NULL) {
-        ctxInfo->glXSwapIntervalSGI(0);
-    }
-    ctxInfo->state.vSyncEnabled = JNI_FALSE;
-    ctxInfo->vSyncRequested = vSyncRequested;
-
-    initState(ctxInfo);
-
-    // Release context once we are all done
-    glXMakeCurrent(display, None, NULL);
-
-    return ptr_to_jlong(ctxInfo);
-}
-
-/*
- * Class:     com_sun_prism_es2_X11GLContext
- * Method:    nGetNativeHandle
- * Signature: (J)J
- */
-JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_X11GLContext_nGetNativeHandle
-(JNIEnv *env, jclass class, jlong nativeCtxInfo) {
-    ContextInfo *ctxInfo = (ContextInfo *) jlong_to_ptr(nativeCtxInfo);
-    if (ctxInfo == NULL) {
-        return 0;
-    }
-    return ptr_to_jlong(ctxInfo->context);
-}
-
-/*
- * Class:     com_sun_prism_es2_X11GLContext
- * Method:    nMakeCurrent
- * Signature: (JJ)V
- */
-JNIEXPORT void JNICALL Java_com_sun_prism_es2_X11GLContext_nMakeCurrent
-(JNIEnv *env, jclass class, jlong nativeCtxInfo, jlong nativeDInfo) {
-    ContextInfo *ctxInfo = (ContextInfo *) jlong_to_ptr(nativeCtxInfo);
-    DrawableInfo *dInfo = (DrawableInfo *) jlong_to_ptr(nativeDInfo);
-    int interval;
-    jboolean vSyncNeeded;
-
-    if (!glXMakeCurrent(ctxInfo->display, dInfo->win, ctxInfo->context)) {
-        fprintf(stderr, "Failed in glXMakeCurrent");
-    }
-
-    vSyncNeeded = ctxInfo->vSyncRequested && dInfo->onScreen;
-    if (vSyncNeeded == ctxInfo->state.vSyncEnabled) {
-        return;
-    }
-    interval = (vSyncNeeded) ? 1 : 0;
-    ctxInfo->state.vSyncEnabled = vSyncNeeded;
-    if (ctxInfo->glXSwapIntervalSGI != NULL) {
-        ctxInfo->glXSwapIntervalSGI(interval);
-    }
 }

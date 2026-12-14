@@ -166,6 +166,8 @@ public:
     virtual bool set_view(jobject) = 0;
 
     virtual GdkWindow *get_gdk_window() = 0;
+    virtual GdkWindow *get_render_window() = 0;
+    virtual bool is_content_window(GdkWindow *window) = 0;
     virtual GtkWindow *get_gtk_window() = 0;
     virtual jobject get_jview() = 0;
     virtual jobject get_jwindow() = 0;
@@ -197,6 +199,10 @@ protected:
     jobject jview;
     GtkWidget* gtk_widget;
     GdkWindow* gdk_window = NULL;
+    GtkWidget* content = NULL;
+    GdkWindow* render_window = NULL;
+    cairo_surface_t* software_frame = NULL;
+    void release_render_window();
     GdkCursor* gdk_cursor = NULL;
     GdkCursor* gdk_cursor_override = NULL;
     GdkWMFunction gdk_windowManagerFunctions;
@@ -234,7 +240,12 @@ public:
     void updateCaretPos();
     void disableIME();
     void paint(void*, jint, jint);
+    void draw_content(cairo_t *context);
     GdkWindow *get_gdk_window();
+    GdkWindow *get_render_window();
+    bool is_content_window(GdkWindow *window) {
+        return content && gtk_widget_get_window(content) == window;
+    }
     jobject get_jwindow();
     jobject get_jview();
 
@@ -302,6 +313,7 @@ public:
     WindowContextTop(jobject, WindowContext*, long, WindowFrameType, WindowType, GdkWMFunction);
 
     void process_realize();
+    void allocate_content(GtkAllocation *allocation);
     void process_property_notify(GdkEventProperty*);
     void process_state(GdkEventWindowState*);
     void process_configure(GdkEventConfigure*);

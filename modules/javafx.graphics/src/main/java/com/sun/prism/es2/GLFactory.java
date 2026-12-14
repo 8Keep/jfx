@@ -38,6 +38,8 @@ abstract class GLFactory {
     private static native String nGetGLRenderer(long nativeCtxInfo);
     private static native String nGetGLVersion(long nativeCtxInfo);
 
+    private static native boolean nWaylandEnabled();
+    static final boolean requireZink = Boolean.getBoolean("prism.es2.requireZink");
     private static final GLFactory platformFactory;
 
     /* Note: We are only storing the string information of a driver in this
@@ -64,6 +66,9 @@ abstract class GLFactory {
         if (PlatformUtil.isUnix()) {
             if (GlassPlatform.isMonocle()) {
                 factoryClassName = "com.sun.prism.es2.MonocleGLFactory";
+            } else if (PlatformUtil.isLinux() && "wayland".equals(System.getenv("GDK_BACKEND"))
+                    && nWaylandEnabled()) {
+                factoryClassName = "com.sun.prism.es2.WaylandGLFactory";
             } else {
                 factoryClassName = "com.sun.prism.es2.X11GLFactory";
             }
@@ -198,6 +203,19 @@ abstract class GLFactory {
         return (isGLExtensionSupported("GL_ARB_texture_non_power_of_two")
                     || isGLExtensionSupported("GL_OES_texture_npot"));
     }
+
+    boolean isZink(long info) {
+        String renderer = nGetGLRenderer(info);
+        if (renderer != null && renderer.regionMatches(true, 0, "zink", 0, 4)) {
+            return true;
+        }
+        System.err.println("Prism ES2 requires Mesa Zink, found " + renderer);
+        return false;
+    }
+
+    boolean isVsyncSupported() { return true; }
+
+    void dispose() {}
 
     abstract int getAdapterCount();
 

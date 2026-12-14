@@ -30,7 +30,7 @@ import java.util.HashMap;
 
 class WinGLFactory extends GLFactory {
 
-    private static native long nInitialize(int[] attrArr);
+    private static native long nInitialize(int[] attrArr, boolean useZink);
     private static native int nGetAdapterOrdinal(long hMonitor);
     private static native int nGetAdapterCount();
     private static native boolean nGetIsGL2(long nativeCtxInfo);
@@ -91,7 +91,7 @@ class WinGLFactory extends GLFactory {
         attrArr[GLPixelFormat.Attributes.ONSCREEN] = attrs.isOnScreen() ? 1 : 0;
 
         // return the context info object created on the default screen
-        nativeCtxInfo = nInitialize(attrArr);
+        nativeCtxInfo = nInitialize(attrArr, requireZink);
 
         if (nativeCtxInfo == 0) {
             // current pipe doesn't support this pixelFormat request

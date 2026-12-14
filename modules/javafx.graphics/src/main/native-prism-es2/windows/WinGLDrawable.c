@@ -31,6 +31,7 @@
 #include <math.h>
 
 #include "../PrismES2Defs.h"
+#include "WinGLDispatch.h"
 #include "com_sun_prism_es2_WinGLDrawable.h"
 
 extern void printAndReleaseResources(HWND hwnd, HGLRC hglrc,
@@ -58,7 +59,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLDrawable_nCreateDrawable
     // TODO: Need to get the screen info in pfInfo to handle multi-monitor case. (JDK-8092267)
     hdc = GetDC(hwnd);
 
-    if (!SetPixelFormat(hdc, pfInfo->pixelFormat, NULL)) {
+    if (!winGL.setPixelFormat(hdc, pfInfo->pixelFormat, NULL)) {
         printAndReleaseResources(NULL, NULL, hdc, NULL,
                 "nCreateHdc: Failed in SetPixelFormat");
         return 0;
@@ -123,7 +124,7 @@ JNIEXPORT jboolean JNICALL Java_com_sun_prism_es2_WinGLDrawable_nSwapBuffers
     if (dInfo == NULL) {
         return JNI_FALSE;
     }
-    return SwapBuffers(dInfo->hdc) ? JNI_TRUE : JNI_FALSE;
+    return winGL.swapBuffers(dInfo->hdc) ? JNI_TRUE : JNI_FALSE;
 }
 
 

@@ -191,9 +191,12 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
     @Override
     public ES2Graphics createGraphics() {
         if (drawable.getNativeWindow() != pState.getNativeWindow()) {
+            context.makeCurrent(null);
+            drawable.dispose();
             drawable = ES2Pipeline.glFactory.createGLDrawable(
                     pState.getNativeWindow(), context.getPixelFormat());
         }
+        drawable.resize(pState.getOutputWidth(), pState.getOutputHeight());
         context.makeCurrent(drawable);
 
         nativeDestHandle = pState.getNativeFrameBuffer();

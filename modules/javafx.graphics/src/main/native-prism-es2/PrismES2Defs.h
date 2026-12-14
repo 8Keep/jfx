@@ -338,6 +338,9 @@ extern void extractVersionInfo(char *versionStr, int *numbers);
 extern void initializeCtxInfo(ContextInfo *ctxInfo);
 extern void initializePixelFormatInfo(PixelFormatInfo *pfInfo);
 extern void initState(ContextInfo *ctxInfo);
+#ifdef LINUX
+extern void initLinuxGLFunctions(ContextInfo *ctxInfo);
+#endif
 extern void deletePixelFormatInfo(PixelFormatInfo *pfInfo);
 
 /* Define 3D Primitive data type */

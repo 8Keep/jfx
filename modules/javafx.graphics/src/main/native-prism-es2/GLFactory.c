@@ -32,6 +32,15 @@
 
 #include "PrismES2Defs.h"
 
+JNIEXPORT jboolean JNICALL Java_com_sun_prism_es2_GLFactory_nWaylandEnabled
+(JNIEnv *env, jclass cls) {
+#ifdef COMPILE_WAYLAND
+    return JNI_TRUE;
+#else
+    return JNI_FALSE;
+#endif
+}
+
 /*
  * strJavaToC
  *

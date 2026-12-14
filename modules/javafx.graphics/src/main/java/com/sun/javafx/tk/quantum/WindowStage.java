@@ -542,6 +542,13 @@ public class WindowStage extends GlassStage {
             // platformWindow can be null here, if this window is owned,
             // and its owner is being closed.
             if (platformWindow != null) {
+                // A paint job may already be queued with a visible scene.
+                // On Wayland, hiding the window destroys its wl_surface.
+                // Invalidate that job before Glass releases the surface.
+                if (!visible && getScene() != null) {
+                    SceneState state = getScene().getSceneState();
+                    if (state != null) state.markWindowHidden();
+                }
                 platformWindow.setVisible(visible);
             }
             super.setVisible(visible);

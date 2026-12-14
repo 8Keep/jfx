@@ -53,5 +53,7 @@ abstract class GLDrawable implements GraphicsResource {
     long getNativeDrawableInfo() {
         return nativeDrawableInfo;
     }
+    void resize(int width, int height) {}
+
     abstract boolean swapBuffers(GLContext glCtx);
 }

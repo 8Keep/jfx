@@ -31,6 +31,7 @@
 #include <math.h>
 
 #include "../PrismES2Defs.h"
+#include "WinGLDispatch.h"
 #include "com_sun_prism_es2_WinGLPixelFormat.h"
 
 extern HWND createDummyWindow(LPCTSTR szAppName);
@@ -77,7 +78,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLPixelFormat_nCreatePixelForm
         return 0;
     }
 
-    pixelFormat = ChoosePixelFormat(hdc, &pfd);
+    pixelFormat = winGL.choosePixelFormat(hdc, &pfd);
     if (pixelFormat < 1) {
         printAndReleaseResources(hwnd, NULL, hdc, szAppName,
                 "Failed in ChoosePixelFormat");

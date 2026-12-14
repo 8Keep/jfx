@@ -31,6 +31,7 @@
 #include <math.h>
 
 #include "../PrismES2Defs.h"
+#include "WinGLDispatch.h"
 #include "com_sun_prism_es2_WinGLContext.h"
 
 extern void printAndReleaseResources(HWND hwnd, HGLRC hglrc,
@@ -73,7 +74,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLContext_nInitialize
     hdc = dInfo->hdc;
     pixelFormat = pfInfo->pixelFormat;
 
-    if (!SetPixelFormat(hdc, pixelFormat, NULL)) {
+    if (!winGL.setPixelFormat(hdc, pixelFormat, NULL)) {
         fprintf(stderr, "Failed in SetPixelFormat");
         return 0;
     }

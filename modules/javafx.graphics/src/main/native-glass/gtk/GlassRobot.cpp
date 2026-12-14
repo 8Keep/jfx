@@ -46,7 +46,7 @@ static void checkXTest(JNIEnv* env) {
     int32_t  event_basep, error_basep, majorp, minorp;
     static int32_t isXTestAvailable;
     static gboolean checkDone = FALSE;
-    if (!checkDone) {
+    if (!checkDone && GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
         /* check if XTest is available */
         isXTestAvailable = XQueryExtension(gdk_x11_get_default_xdisplay(), XTestExtensionName, &major_opcode, &first_event, &first_error);
         if (isXTestAvailable) {
@@ -98,6 +98,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1keyPress
     (void)obj;
 
     checkXTest(env);
+    if (env->ExceptionCheck()) return;
     keyButton(code, TRUE);
 }
 
@@ -112,6 +113,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1keyRelease
     (void)obj;
 
     checkXTest(env);
+    if (env->ExceptionCheck()) return;
     keyButton(code, FALSE);
 }
 
@@ -125,8 +127,9 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1mouseMove
 {
     (void)obj;
 
-    Display *xdisplay = gdk_x11_get_default_xdisplay();
     checkXTest(env);
+    if (env->ExceptionCheck()) return;
+    Display *xdisplay = gdk_x11_get_default_xdisplay();
     jfloat uiScale = getUIScale(gdk_screen_get_default());
     x = rint(x * uiScale);
     y = rint(y * uiScale);
@@ -170,6 +173,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1mousePress
     (void)obj;
 
     checkXTest(env);
+    if (env->ExceptionCheck()) return;
     mouseButtons(buttons, TRUE);
 }
 
@@ -184,6 +188,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1mouseRelease
     (void)obj;
 
     checkXTest(env);
+    if (env->ExceptionCheck()) return;
     mouseButtons(buttons, FALSE);
 }
 
@@ -197,12 +202,13 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkRobot__1mouseWheel
 {
     (void)obj;
 
-    Display *xdisplay = gdk_x11_get_default_xdisplay();
     int repeat = abs(amt);
     int button = amt < 0 ? 4 : 5;
     int i;
 
     checkXTest(env);
+    if (env->ExceptionCheck()) return;
+    Display *xdisplay = gdk_x11_get_default_xdisplay();
     for (i = 0; i < repeat; i++) {
         XTestFakeButtonEvent(xdisplay, button, True, CurrentTime);
         XTestFakeButtonEvent(xdisplay, button, False, CurrentTime);

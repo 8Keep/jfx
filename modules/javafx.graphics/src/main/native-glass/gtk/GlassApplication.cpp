@@ -131,7 +131,12 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1initGTK
     init_threads();
 
     gdk_threads_enter();
-    gtk_init(NULL, NULL);
+    if (!gtk_init_check(NULL, NULL)) {
+        gdk_threads_leave();
+        jclass error = env->FindClass("java/lang/UnsupportedOperationException");
+        if (error) env->ThrowNew(error, "Unable to open GTK display");
+        return;
+    }
 
     checkGtkVersion(env, version);
 }
@@ -181,7 +186,16 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1init
     process_events_prev = (GdkEventFunc) handler;
     disableGrab = (gboolean) _disableGrab;
 
-    glass_gdk_x11_display_set_window_scale(gdk_display_get_default(), 1);
+    GdkDisplay *display = gdk_display_get_default();
+    if (GDK_IS_X11_DISPLAY(display)) {
+        glass_gdk_x11_display_set_window_scale(display, 1);
+    }
+#ifdef COMPILE_WAYLAND
+    if (GDK_IS_WAYLAND_DISPLAY(display)) {
+        env->SetStaticLongField(jApplicationCls, jApplicationDisplay,
+                                (jlong) gdk_wayland_display_get_wl_display(display));
+    }
+#endif
     gdk_event_handler_set(process_events, NULL, NULL);
 
     GdkScreen *default_gdk_screen = gdk_screen_get_default();
@@ -225,7 +239,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1runLoop
 
     // Disable X error handling
 #ifndef VERBOSE
-    if (!noErrorTrap) {
+    if (!noErrorTrap && GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
         gdk_error_trap_push();
     }
 #endif
@@ -471,6 +485,28 @@ static void process_events(GdkEvent* event, gpointer data)
     WindowContext *ctx = window != NULL ? (WindowContext*)
         g_object_get_data(G_OBJECT(window), GDK_WINDOW_DATA_CONTEXT) : NULL;
 
+    if (window && !GDK_IS_X11_DISPLAY(gdk_window_get_display(window))) {
+        switch (event->type) {
+            case GDK_BUTTON_PRESS:
+            case GDK_2BUTTON_PRESS:
+            case GDK_BUTTON_RELEASE:
+            case GDK_MOTION_NOTIFY:
+            case GDK_SCROLL:
+            case GDK_ENTER_NOTIFY:
+            case GDK_LEAVE_NOTIFY: {
+                // GTK needs the title bar and border events. Only drawing area
+                // events carry coordinates relative to the JavaFX scene.
+                GdkWindow *top = gdk_window_get_toplevel(window);
+                ctx = top ? (WindowContext *) g_object_get_data(
+                        G_OBJECT(top), GDK_WINDOW_DATA_CONTEXT) : NULL;
+                if (ctx && !ctx->is_content_window(window)) ctx = NULL;
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
     if ((window != NULL)
             && !is_window_enabled_for_event(window, ctx, event->type)) {
         return;
@@ -493,7 +529,9 @@ static void process_events(GdkEvent* event, gpointer data)
                     ctx->process_property_notify(&event->property);
                     break;
                 case GDK_CONFIGURE:
-                    ctx->process_configure(&event->configure);
+                    if (GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
+                        ctx->process_configure(&event->configure);
+                    }
                     gtk_main_do_event(event);
                     break;
                 case GDK_FOCUS_CHANGE:
@@ -509,6 +547,11 @@ static void process_events(GdkEvent* event, gpointer data)
                     break;
                 case GDK_EXPOSE:
                 case GDK_DAMAGE:
+                    // A Wayland subsurface is visible only once its parent has a
+                    // buffer. Let GTK commit the parent on map and resize.
+                    if (!GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
+                        gtk_main_do_event(event);
+                    }
                     ctx->process_expose(&event->expose);
                     break;
                 case GDK_WINDOW_STATE:

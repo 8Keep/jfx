@@ -530,7 +530,7 @@ JNIEXPORT jboolean JNICALL Java_com_sun_glass_ui_gtk_GtkWindow_isVisible
 }
 
 JNIEXPORT jlong JNICALL Java_com_sun_glass_ui_gtk_GtkWindow__1getNativeWindowImpl
-    (JNIEnv * env, jobject obj, jlong ptr)
+    (JNIEnv * env, jobject obj, jlong ptr, jboolean forEgl)
 {
     (void)env;
     (void)obj;
@@ -542,6 +542,15 @@ JNIEXPORT jlong JNICALL Java_com_sun_glass_ui_gtk_GtkWindow__1getNativeWindowImp
         return 0;
     }
 
+#ifdef COMPILE_WAYLAND
+    if (GDK_IS_WAYLAND_WINDOW(win)) {
+        if (forEgl) {
+            win = ctx->get_render_window();
+            if (!win) return 0;
+        }
+        return (jlong) gdk_wayland_window_get_wl_surface(win);
+    }
+#endif
     return GDK_WINDOW_XID(win);
 }
 
