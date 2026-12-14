@@ -31,6 +31,7 @@
 #include <math.h>
 
 #include "../PrismES2Defs.h"
+#include "WinGLDispatch.h"
 #include "com_sun_prism_es2_WinGLFactory.h"
 
 #ifdef STATIC_BUILD
@@ -40,6 +41,37 @@ JNIEXPORT jint JNICALL JNI_OnLoad_prism_es2(JavaVM *vm, void *reserved) {
 #endif // STATIC_BUILD
 
 extern void deleteCtxInfo(ContextInfo *ctxInfo);
+
+WinGLDispatch winGL;
+
+static BOOL initDispatch(jboolean useZink) {
+    if (!useZink) {
+        winGL.choosePixelFormat = ChoosePixelFormat;
+        winGL.getPixelFormat = GetPixelFormat;
+        winGL.setPixelFormat = SetPixelFormat;
+        winGL.swapBuffers = SwapBuffers;
+        return TRUE;
+    }
+
+    // Resolve exports on the DLL backing our own WGL import. A lookup by
+    // basename can select a different provider when two opengl32.dll copies
+    // are loaded by separate toolkits in the same process.
+    HMODULE module;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            (LPCWSTR) &wglCreateContext, &module)) return FALSE;
+    WinGLDispatch mesa;
+    mesa.choosePixelFormat = (int (WINAPI *)(HDC, const PIXELFORMATDESCRIPTOR *))
+            GetProcAddress(module, "wglChoosePixelFormat");
+    mesa.getPixelFormat = (int (WINAPI *)(HDC))GetProcAddress(module, "wglGetPixelFormat");
+    mesa.setPixelFormat = (BOOL (WINAPI *)(HDC, int, const PIXELFORMATDESCRIPTOR *))
+            GetProcAddress(module, "wglSetPixelFormat");
+    mesa.swapBuffers = (BOOL (WINAPI *)(HDC))GetProcAddress(module, "wglSwapBuffers");
+    if (!mesa.choosePixelFormat || !mesa.getPixelFormat ||
+            !mesa.setPixelFormat || !mesa.swapBuffers) return FALSE;
+    winGL = mesa;
+    return TRUE;
+}
 
 PIXELFORMATDESCRIPTOR getPFD(jint* attrArr) {
 
@@ -151,10 +183,10 @@ void printAndReleaseResources(HWND hwnd, HGLRC hglrc, HDC hdc,
 /*
  * Class:     com_sun_prism_es2_WinGLFactory
  * Method:    nInitialize
- * Signature: ([I)J
+ * Signature: ([IZ)J
  */
 JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLFactory_nInitialize
-(JNIEnv *env, jclass class, jintArray attrArr) {
+(JNIEnv *env, jclass class, jintArray attrArr, jboolean useZink) {
     static LPCTSTR szAppName = L"Choose Pixel Format";
     HWND hwnd = NULL;
     HGLRC hglrc = NULL;
@@ -173,6 +205,10 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLFactory_nInitialize
     const char *wglExtensions;
     PFNWGLGETEXTENSIONSSTRINGARBPROC wglGetExtensionsStringARB = NULL;
 
+    if (!initDispatch(useZink)) {
+        fprintf(stderr, "Prism: required Mesa WGL entry points are missing\n");
+        return 0;
+    }
     if (attrArr == NULL) {
         return 0;
     }
@@ -200,14 +236,14 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLFactory_nInitialize
         return 0;
     }
 
-    pixelFormat = ChoosePixelFormat(hdc, &pfd);
+    pixelFormat = winGL.choosePixelFormat(hdc, &pfd);
     if (pixelFormat < 1) {
         printAndReleaseResources(hwnd, hglrc, hdc, szAppName,
                 "Failed in ChoosePixelFormat");
         return 0;
     }
 
-    if (!SetPixelFormat(hdc, pixelFormat, NULL)) {
+    if (!winGL.setPixelFormat(hdc, pixelFormat, NULL)) {
         printAndReleaseResources(hwnd, hglrc, hdc, szAppName,
                 "Failed in SetPixelFormat");
         return 0;

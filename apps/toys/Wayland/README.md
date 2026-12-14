@@ -55,3 +55,20 @@ The script sets the Mesa overrides and requests only ES2 with
 driver. Check its full name for software Vulkan such as lavapipe. Mesa
 translates OpenGL calls into Vulkan commands. Prism still uses ES2.
 The property and launcher are experimental diagnostics on the fork.
+
+## Windows Zink smoke test
+
+Build a Windows SDK on Windows with `gradlew.bat -PINCLUDE_ES2=true sdk`.
+Use an isolated, trusted Mesa-enabled JDK matching the SDK architecture
+and a working Vulkan driver. Do not replace system libraries. Environment
+variables alone cannot turn the Windows system OpenGL library into Mesa.
+Keep the test windows visible on an unlocked desktop.
+
+```powershell
+.\apps\toys\Wayland\test-windows.ps1 -Sdk .\build\sdk -JavaHome C:\tools\jdk25-mesa
+```
+
+The script checks the actual renderer, screen pixels and completion.
+The normal WGL path still uses GDI for pixel format and swap functions.
+Only the explicit Zink path resolves those functions from the loaded WGL
+provider. Native Windows execution and hardware performance are unverified.

@@ -31,17 +31,8 @@
 #include <math.h>
 
 #include "../PrismES2Defs.h"
+#include "WinGLDispatch.h"
 #include "com_sun_prism_es2_WinGLDrawable.h"
-
-// A window's pixel format may only be set once. Replacing a scene can
-// recreate the drawable without recreating its HWND.
-static BOOL ensureWindowPixelFormat(HDC hdc, int requested) {
-    int existing = GetPixelFormat(hdc);
-    if (existing != 0) {
-        return existing == requested;
-    }
-    return SetPixelFormat(hdc, requested, NULL);
-}
 
 /*
  * Class:     com_sun_prism_es2_WinGLDrawable
@@ -134,7 +125,7 @@ JNIEXPORT jboolean JNICALL Java_com_sun_prism_es2_WinGLDrawable_nSwapBuffers
     if (dInfo == NULL) {
         return JNI_FALSE;
     }
-    return SwapBuffers(dInfo->hdc) ? JNI_TRUE : JNI_FALSE;
+    return winGL.swapBuffers(dInfo->hdc) ? JNI_TRUE : JNI_FALSE;
 }
 
 
@@ -150,7 +141,8 @@ JNIEXPORT void JNICALL Java_com_sun_prism_es2_WinGLDrawable_nReleaseDrawable
         return;
     }
 
-    if ((dInfo->hdc != NULL) && (dInfo->hwnd != NULL)) {
+    // The dummy drawable borrows the DC owned by PixelFormatInfo.
+    if (dInfo->onScreen && dInfo->hdc && dInfo->hwnd) {
         ReleaseDC(dInfo->hwnd, dInfo->hdc);
     }
 
