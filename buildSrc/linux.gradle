@@ -281,9 +281,11 @@ if (project.findProperty("COMPILE_WAYLAND")?.toBoolean()) {
     if (IS_STATIC_BUILD) {
         throw new GradleException("The Wayland prototype requires a shared Linux build")
     }
-    LINUX.glass.glass.ccFlags += "-DCOMPILE_WAYLAND"
-    LINUX.glass.glassgtk3.ccFlags += "-DCOMPILE_WAYLAND"
-    LINUX.prismES2.ccFlags += "-DCOMPILE_WAYLAND"
+    [LINUX.glass.glass, LINUX.glass.glassgtk3, LINUX.prismES2].each { component ->
+        component.ccFlags += "-DCOMPILE_WAYLAND"
+        component.objectDirSuffix = "wayland"
+    }
+    LINUX.glass.glassgtk3.linkFlags += "-lwayland-client"
     LINUX.prismES2.nativeSource += file("${project("graphics").projectDir}/src/main/native-prism-es2/wayland")
     LINUX.prismES2.linkFlags += ["-lEGL", "-lwayland-client", "-lwayland-egl"]
 }

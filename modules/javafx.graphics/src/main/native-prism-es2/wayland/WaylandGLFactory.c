@@ -23,6 +23,7 @@
  * questions.
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <jni.h>
@@ -76,13 +77,20 @@ static WaylandContext *openContext(struct wl_display *display, int probe) {
     if (!ctx) return NULL;
     const EGLint attrs[] = {
         EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+        // Otherwise eglSwapInterval(0) can silently be clamped to one. A
+        // compositor need never send frame callbacks for an occluded window.
+        EGL_MIN_SWAP_INTERVAL, 0,
         EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE
     };
     EGLint count;
+    const char *problem = "initializing the display";
     ctx->display = eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, display, NULL);
-    if (ctx->display == EGL_NO_DISPLAY || !eglInitialize(ctx->display, NULL, NULL)
-            || !eglBindAPI(EGL_OPENGL_API)
-            || !eglChooseConfig(ctx->display, attrs, &ctx->config, 1, &count) || count == 0) goto fail;
+    if (ctx->display == EGL_NO_DISPLAY || !eglInitialize(ctx->display, NULL, NULL)) goto fail;
+    problem = "selecting desktop OpenGL";
+    if (!eglBindAPI(EGL_OPENGL_API)) goto fail;
+    problem = "selecting an RGBA window config supporting swap interval zero";
+    if (!eglChooseConfig(ctx->display, attrs, &ctx->config, 1, &count) || count == 0) goto fail;
+    problem = "creating a surfaceless OpenGL context";
     ctx->context = eglCreateContext(ctx->display, ctx->config, EGL_NO_CONTEXT, NULL);
     if (ctx->context == EGL_NO_CONTEXT ||
             !eglMakeCurrent(ctx->display, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx->context)) goto fail;
@@ -91,36 +99,52 @@ static WaylandContext *openContext(struct wl_display *display, int probe) {
     const char *vendor = (const char *) glGetString(GL_VENDOR);
     const char *renderer = (const char *) glGetString(GL_RENDERER);
     const char *extensions = (const char *) glGetString(GL_EXTENSIONS);
-    if (!version || !vendor || !renderer || !extensions ||
-            !isExtensionSupported(extensions, "GL_ARB_pixel_buffer_object")) goto fail;
+    problem = "reading the OpenGL compatibility profile";
+    if (!version || !vendor || !renderer || !extensions) goto fail;
     ContextInfo *gl = &ctx->gl;
+    // The window framebuffer is populated from Prism's persistent FBO.
+    // Function lookup alone can return dispatch stubs for unsupported GL
+    // operations. Check the actual capabilities before choosing the pipeline.
+    problem = "checking OpenGL 2.1 and framebuffer object support";
+    if (sscanf(version, "%d.%d", &gl->versionNumbers[0], &gl->versionNumbers[1]) != 2
+            || gl->versionNumbers[0] < 2
+            || (gl->versionNumbers[0] == 2 && (gl->versionNumbers[1] < 1
+                    || !isExtensionSupported(extensions, "GL_ARB_framebuffer_object")))
+            || !isExtensionSupported(extensions, "GL_ARB_pixel_buffer_object")) goto fail;
+
+    // Validate on the temporary connection as well as the Glass connection:
+    // software fallback can only be selected during the initial probe.
+    problem = initLinuxGLFunctions(gl, eglGetProcAddress);
+    if (problem) goto fail;
+    problem = "copying OpenGL driver information";
     gl->versionStr = strdup(version);
     gl->vendorStr = strdup(vendor);
     gl->rendererStr = strdup(renderer);
     gl->glExtensionStr = strdup(extensions);
     if (!gl->versionStr || !gl->vendorStr || !gl->rendererStr || !gl->glExtensionStr) goto fail;
-    char *tmp = strdup(version);
-    if (!tmp) goto fail;
-    extractVersionInfo(tmp, gl->versionNumbers);
-    free(tmp);
-    if (gl->versionNumbers[0] < 2 || (gl->versionNumbers[0] == 2 && gl->versionNumbers[1] < 1)) goto fail;
     gl->gl2 = JNI_TRUE;
     if (probe) {
         releaseContext(ctx, 1);
     } else {
-        initLinuxGLFunctions(gl);
         initState(gl);
     }
     return ctx;
 
 fail:
-    fprintf(stderr, "Prism: Wayland EGL initialization failed (0x%x)\n", eglGetError());
+    fprintf(stderr, "Prism: Wayland EGL initialization failed at %s\n", problem);
     releaseContext(ctx, probe);
     destroyContext(ctx);
     return NULL;
 }
 
 JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WaylandGLFactory_nProbe(JNIEnv *env, jclass cls) {
+    // wl_display_connect consumes WAYLAND_SOCKET if a launcher supplied an
+    // existing connection. Leave its one protocol stream untouched for GTK.
+    if (getenv("WAYLAND_SOCKET")) {
+        fprintf(stderr, "Prism: Wayland EGL requires a separate probe connection; "
+                        "reserving WAYLAND_SOCKET for GTK\n");
+        return 0;
+    }
     struct wl_display *display = wl_display_connect(NULL);
     if (!display) return 0;
     WaylandContext *probe = openContext(display, 1);
@@ -153,16 +177,16 @@ static void releaseDrawable(WaylandDrawable *d) {
 }
 
 JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WaylandGLFactory_nCreate
-        (JNIEnv *env, jclass cls, jlong handle, jlong surface) {
+        (JNIEnv *env, jclass cls, jlong handle, jlong surface, jint width, jint height) {
     WaylandContext *ctx = jlong_to_ptr(handle);
-    if (!ctx || !surface) return 0;
+    if (!ctx || !surface || width <= 0 || height <= 0) return 0;
     WaylandDrawable *d = calloc(1, sizeof(*d));
     if (!d) return 0;
     // Glass manages the subsurface and its position on the GTK thread.
     d->display = ctx->display;
-    d->window = wl_egl_window_create(jlong_to_ptr(surface), 1, 1);
+    d->window = wl_egl_window_create(jlong_to_ptr(surface), width, height);
     if (!d->window) goto fail;
-    d->surface = eglCreateWindowSurface(ctx->display, ctx->config, (EGLNativeWindowType) d->window, NULL);
+    d->surface = eglCreatePlatformWindowSurface(ctx->display, ctx->config, d->window, NULL);
     if (d->surface == EGL_NO_SURFACE) goto fail;
     return ptr_to_jlong(d);
 
@@ -184,16 +208,19 @@ JNIEXPORT void JNICALL Java_com_sun_prism_es2_WaylandGLFactory_nBind
     EGLSurface surface = d ? d->surface : EGL_NO_SURFACE;
     // Prism invalidates its cached drawable after every presentation.
     // Rebinding the same surface can force work in the driver.
-    if (eglGetCurrentContext() == ctx->context && eglGetCurrentSurface(EGL_DRAW) == surface) return;
-    if (!eglMakeCurrent(ctx->display, surface, surface, ctx->context)) {
+    if ((eglGetCurrentContext() != ctx->context || eglGetCurrentSurface(EGL_DRAW) != surface)
+            && !eglMakeCurrent(ctx->display, surface, surface, ctx->context)) {
         jclass error = (*env)->FindClass(env, "java/lang/IllegalStateException");
         if (error) (*env)->ThrowNew(env, error, "eglMakeCurrent failed");
         return;
     }
-    // A hidden or occluded surface may never receive a frame callback.
-    // Never block the shared Quantum thread waiting for such a callback.
     if (d && !d->swapIntervalSet) {
-        d->swapIntervalSet = eglSwapInterval(ctx->display, 0);
+        if (!eglSwapInterval(ctx->display, 0)) {
+            jclass error = (*env)->FindClass(env, "java/lang/IllegalStateException");
+            if (error) (*env)->ThrowNew(env, error, "Could not disable EGL swap interval");
+            return;
+        }
+        d->swapIntervalSet = 1;
     }
 }
 

@@ -101,6 +101,10 @@ public class ES2ResourceFactory extends BaseShaderFactory {
 
     @Override
     public Presentable createPresentable(PresentableState pState) {
+        if (pState.getOutputWidth() <= 0 || pState.getOutputHeight() <= 0 ||
+                !ES2Pipeline.glFactory.canPresent(pState.getNativeWindow())) {
+            return null;
+        }
         return new ES2SwapChain(context, pState);
     }
 

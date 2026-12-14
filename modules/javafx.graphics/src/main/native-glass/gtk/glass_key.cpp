@@ -675,6 +675,7 @@ JNIEXPORT jint JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1isKeyLocked
 {
     if (!GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
         GdkKeymap *map = gdk_keymap_get_for_display(gdk_display_get_default());
+        if (!map) return com_sun_glass_events_KeyEvent_KEY_LOCK_UNKNOWN;
         gboolean locked;
         switch (keyCode) {
             case com_sun_glass_events_KeyEvent_VK_CAPS_LOCK:

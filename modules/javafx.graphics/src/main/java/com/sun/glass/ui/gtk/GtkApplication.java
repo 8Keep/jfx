@@ -164,7 +164,7 @@ final class GtkApplication extends Application implements
             throw new UnsupportedOperationException("Unable to load glass GTK library.");
         }
 
-        _initGTK(gtkVersion, gtkVersionVerbose, overrideUIScale);
+        _initGTK(gtkVersion, gtkVersionVerbose, overrideUIScale, PrismSettings.allowHiDPIScaling);
 
         // Embedded in SWT, with shared event thread
         boolean isEventThread = Boolean.getBoolean("javafx.embed.isEventThread");
@@ -186,7 +186,8 @@ final class GtkApplication extends Application implements
      */
     private static native int _queryLibrary(int version, boolean verbose);
 
-    private static native void _initGTK(int version, boolean verbose, float overrideUIScale);
+    private static native void _initGTK(int version, boolean verbose, float overrideUIScale,
+                                        boolean allowHiDPIScaling);
 
     private void initDisplay() {
         Map ds = getDeviceDetails();

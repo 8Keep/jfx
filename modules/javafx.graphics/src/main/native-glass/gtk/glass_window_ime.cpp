@@ -177,7 +177,7 @@ void WindowContextBase::enableOrResetIME() {
 
     if (!im_ctx.enabled) {
         im_ctx.ctx = gtk_im_multicontext_new();
-        gtk_im_context_set_client_window(GTK_IM_CONTEXT(im_ctx.ctx), gdk_window);
+        gtk_im_context_set_client_window(GTK_IM_CONTEXT(im_ctx.ctx), get_input_window());
         gtk_im_context_set_use_preedit(GTK_IM_CONTEXT(im_ctx.ctx), true);
         g_signal_connect(im_ctx.ctx, "preedit-start", G_CALLBACK(on_preedit_start), this);
         g_signal_connect(im_ctx.ctx, "preedit-changed", G_CALLBACK(on_preedit_changed), this);

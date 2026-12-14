@@ -617,6 +617,18 @@ public abstract class Window {
         return outputScaleY;
     }
 
+    /**
+     * Scale required by the native presentation buffer. Some window systems
+     * impose this independently of the application's HiDPI setting.
+     */
+    public float getBufferScaleX() {
+        return getOutputScaleX();
+    }
+
+    public float getBufferScaleY() {
+        return getOutputScaleY();
+    }
+
     public int getX() {
         Application.checkEventThread();
         return this.x;

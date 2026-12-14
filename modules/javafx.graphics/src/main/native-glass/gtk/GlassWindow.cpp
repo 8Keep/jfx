@@ -125,6 +125,9 @@ JNIEXPORT jboolean JNICALL Java_com_sun_glass_ui_gtk_GtkWindow__1setView
     (void)obj;
 
     WindowContext* ctx = JLONG_TO_WINDOW_CTX(ptr);
+    // A listener may close the window during a preceding view detach.
+    if (!ctx) return JNI_FALSE;
+    EventsCounterHelper helper(ctx);
     return (ctx->set_view(view)) ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -139,6 +142,8 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkWindow__1updateViewSize
     (void)obj;
 
     WindowContext* ctx = JLONG_TO_WINDOW_CTX(ptr);
+    if (!ctx) return;
+    EventsCounterHelper helper(ctx);
     ctx->update_view_size();
 }
 
@@ -185,6 +190,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkWindow__1setBounds
     (void)obj;
 
     WindowContext* ctx = JLONG_TO_WINDOW_CTX(ptr);
+    EventsCounterHelper helper(ctx);
     ctx->set_bounds(x, y, xSet, ySet, w, h, cw, ch, xGravity, yGravity);
 }
 
@@ -200,6 +206,7 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkWindow_setVisibleImpl
     (void)obj;
 
     WindowContext* ctx = JLONG_TO_WINDOW_CTX(ptr);
+    EventsCounterHelper helper(ctx);
     ctx->set_visible(visible);
 }
 

@@ -32,6 +32,7 @@
 #include <gdk/gdkx.h>
 
 jfloat OverrideUIScale = -1.0f;
+jboolean AllowHiDPIScaling = JNI_TRUE;
 int DEFAULT_DPI = 96;
 
 static guint get_current_desktop(GdkScreen *screen) {
@@ -162,7 +163,9 @@ static jobject createJavaScreen(JNIEnv* env, GdkScreen* screen, gint monitor_idx
     jfloat uiScale = getUIScale(screen);
     jfloat outputScale = uiScale;
 #ifdef COMPILE_WAYLAND
-    if (GDK_IS_WAYLAND_DISPLAY(gdk_screen_get_display(screen))) {
+    // Window.show initializes its public output scale from the Screen.
+    // The physical Wayland buffer scale is tracked separately by GtkWindow.
+    if (AllowHiDPIScaling && GDK_IS_WAYLAND_DISPLAY(gdk_screen_get_display(screen))) {
         outputScale = gdk_screen_get_monitor_scale_factor(screen, monitor_idx);
     }
 #endif

@@ -66,8 +66,8 @@ abstract class GLFactory {
         if (PlatformUtil.isUnix()) {
             if (GlassPlatform.isMonocle()) {
                 factoryClassName = "com.sun.prism.es2.MonocleGLFactory";
-            } else if (PlatformUtil.isLinux() && "wayland".equals(System.getenv("GDK_BACKEND"))
-                    && nWaylandEnabled()) {
+            } else if (PlatformUtil.isLinux() && GlassPlatform.isGtk()
+                    && "wayland".equals(System.getenv("GDK_BACKEND")) && nWaylandEnabled()) {
                 factoryClassName = "com.sun.prism.es2.WaylandGLFactory";
             } else {
                 factoryClassName = "com.sun.prism.es2.X11GLFactory";
@@ -172,6 +172,13 @@ abstract class GLFactory {
             GLPixelFormat pixelFormat, GLContext shareCtx, boolean vSyncRequest);
 
     abstract GLDrawable createGLDrawable(long nativeWindow, GLPixelFormat pixelFormat);
+
+    // Some native swapchains allocate their buffers during construction.
+    GLDrawable createGLDrawable(long nativeWindow, GLPixelFormat pixelFormat, int width, int height) {
+        return createGLDrawable(nativeWindow, pixelFormat);
+    }
+
+    boolean canPresent(long nativeWindow) { return true; }
 
     abstract GLDrawable createDummyGLDrawable(GLPixelFormat pixelFormat);
 

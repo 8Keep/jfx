@@ -186,13 +186,18 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkView__1uploadPixelsDirect
     (void)jView;
 
     if (!ptr) return;
-    if (!buffer) return;
+    if (!buffer || width <= 0 || height <= 0) return;
+
+    // JNI reports capacity in elements. GtkView passes ByteBuffer or
+    // IntBuffer, both containing four bytes per pixel.
+    const jlong elements = (jlong)width * height;
+    const int perPixel = env->IsInstanceOf(buffer, jByteBufferCls) ? 4 : 1;
+    if (elements > env->GetDirectBufferCapacity(buffer) / perPixel) return;
 
     GlassView* view = JLONG_TO_GLASSVIEW(ptr);
     if (view->current_window) {
         void *data = env->GetDirectBufferAddress(buffer);
-
-        view->current_window->paint(data, width, height);
+        if (data) view->current_window->paint(data, width, height);
     }
 }
 
@@ -223,8 +228,9 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkView__1uploadPixelsIntArray
 
     GlassView* view = JLONG_TO_GLASSVIEW(ptr);
     if (view->current_window) {
-        int *data = NULL;
-        data = (int*)env->GetPrimitiveArrayCritical(array, 0);
+        if (view->current_window->paint_software_array(env, array, offset, width, height, true)) return;
+        int *data = (int*)env->GetPrimitiveArrayCritical(array, 0);
+        if (!data) return;
 
         view->current_window->paint(data + offset, width, height);
 
@@ -259,9 +265,9 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkView__1uploadPixelsByteArray
 
     GlassView* view = JLONG_TO_GLASSVIEW(ptr);
     if (view->current_window) {
-        unsigned char *data = NULL;
-
-        data = (unsigned char*)env->GetPrimitiveArrayCritical(array, 0);
+        if (view->current_window->paint_software_array(env, array, offset, width, height, false)) return;
+        unsigned char *data = (unsigned char*)env->GetPrimitiveArrayCritical(array, 0);
+        if (!data) return;
 
         view->current_window->paint(data + offset, width, height);
 

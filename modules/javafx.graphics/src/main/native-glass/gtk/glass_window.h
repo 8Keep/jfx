@@ -110,6 +110,7 @@ public:
     virtual void commitIME(gchar *) = 0;
 
     virtual void paint(void* data, jint width, jint height) = 0;
+    virtual bool paint_software_array(JNIEnv*, jarray, jint, jint, jint, bool) = 0;
     virtual WindowGeometry get_geometry() = 0;
 
     virtual void show_system_menu(int x, int y) = 0;
@@ -167,6 +168,7 @@ public:
 
     virtual GdkWindow *get_gdk_window() = 0;
     virtual GdkWindow *get_render_window() = 0;
+    virtual GdkWindow *get_input_window() = 0;
     virtual bool is_content_window(GdkWindow *window) = 0;
     virtual GtkWindow *get_gtk_window() = 0;
     virtual jobject get_jview() = 0;
@@ -203,6 +205,9 @@ protected:
     GdkWindow* render_window = NULL;
     cairo_surface_t* software_frame = NULL;
     void release_render_window();
+    void release_software_frame();
+    unsigned char *prepare_software_frame(jint width, jint height);
+    void queue_software_frame();
     GdkCursor* gdk_cursor = NULL;
     GdkCursor* gdk_cursor_override = NULL;
     GdkWMFunction gdk_windowManagerFunctions;
@@ -240,9 +245,11 @@ public:
     void updateCaretPos();
     void disableIME();
     void paint(void*, jint, jint);
+    bool paint_software_array(JNIEnv*, jarray, jint, jint, jint, bool);
     void draw_content(cairo_t *context);
     GdkWindow *get_gdk_window();
     GdkWindow *get_render_window();
+    GdkWindow *get_input_window();
     bool is_content_window(GdkWindow *window) {
         return content && gtk_widget_get_window(content) == window;
     }
@@ -360,6 +367,10 @@ public:
 protected:
     void applyShapeMask(void*, uint width, uint height);
 private:
+    void update_screen(glong monitor);
+#ifdef COMPILE_WAYLAND
+    void update_wayland_output();
+#endif
     void request_frame_extents();
     void update_frame_extents();
     void set_cached_extents(WindowFrameExtents ex);

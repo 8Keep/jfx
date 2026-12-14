@@ -116,15 +116,16 @@ jboolean gtk_verbose = JNI_FALSE;
 /*
  * Class:     com_sun_glass_ui_gtk_GtkApplication
  * Method:    _initGTK
- * Signature: (IZ)V
+ * Signature: (IZFZ)V
  */
 JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1initGTK
-  (JNIEnv *env, jclass clazz, jint version, jboolean verbose, jfloat uiScale)
+  (JNIEnv *env, jclass clazz, jint version, jboolean verbose, jfloat uiScale, jboolean allowHiDPI)
 {
     (void) clazz;
     (void) version;
 
     OverrideUIScale = uiScale;
+    AllowHiDPIScaling = allowHiDPI;
     gtk_verbose = verbose;
 
     env->ExceptionClear();
@@ -135,6 +136,22 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1initGTK
         gdk_threads_leave();
         jclass error = env->FindClass("java/lang/UnsupportedOperationException");
         if (error) env->ThrowNew(error, "Unable to open GTK display");
+        return;
+    }
+
+    // GTK may have been initialized already by another toolkit. Prism has
+    // selected the backend, so a different native handle type is unsafe.
+    GdkDisplay *display = gdk_display_get_default();
+    bool matches = GDK_IS_X11_DISPLAY(display);
+#ifdef COMPILE_WAYLAND
+    if (g_strcmp0(g_getenv("GDK_BACKEND"), "wayland") == 0) {
+        matches = GDK_IS_WAYLAND_DISPLAY(display);
+    }
+#endif
+    if (!matches) {
+        gdk_threads_leave();
+        jclass error = env->FindClass("java/lang/UnsupportedOperationException");
+        if (error) env->ThrowNew(error, "GTK is already using a different display backend");
         return;
     }
 
@@ -162,6 +179,11 @@ JNIEXPORT jint JNICALL Java_com_sun_glass_ui_gtk_GtkApplication__1queryLibrary
     (void)suggestedVersion;
     (void)verbose;
 
+#ifdef COMPILE_WAYLAND
+    if (g_strcmp0(g_getenv("GDK_BACKEND"), "wayland") == 0) {
+        return com_sun_glass_ui_gtk_GtkApplication_QUERY_USE_CURRENT;
+    }
+#endif
     Display *display = XOpenDisplay(NULL);
     if (display == NULL) {
         return com_sun_glass_ui_gtk_GtkApplication_QUERY_NO_DISPLAY;
@@ -451,12 +473,7 @@ JNIEXPORT jobject JNICALL Java_com_sun_glass_ui_gtk_GtkApplication_getPlatformPr
 
 } // extern "C"
 
-bool is_window_enabled_for_event(GdkWindow * window, WindowContext *ctx, gint event_type) {
-
-
-    if (gdk_window_is_destroyed(window)) {
-        return FALSE;
-    }
+static bool is_window_enabled_for_event(WindowContext *ctx, gint event_type) {
 
     /*
      * GDK_DELETE can be blocked for disabled window e.q. parent window
@@ -482,8 +499,26 @@ bool is_window_enabled_for_event(GdkWindow * window, WindowContext *ctx, gint ev
 static void process_events(GdkEvent* event, gpointer data)
 {
     GdkWindow* window = event->any.window;
+    // Do not dereference context data on a destroyed widget during routing.
+    if (window && gdk_window_is_destroyed(window)) return;
     WindowContext *ctx = window != NULL ? (WindowContext*)
         g_object_get_data(G_OBJECT(window), GDK_WINDOW_DATA_CONTEXT) : NULL;
+
+#ifdef COMPILE_WAYLAND
+    // GDK configures the EGL child independently when its output scale
+    // changes, even if the GTK toplevel's allocation and scale stay fixed.
+    if (!ctx && window && event->type == GDK_CONFIGURE) {
+        auto *owner = static_cast<WindowContext *>(
+                g_object_get_data(G_OBJECT(window), GDK_WINDOW_DATA_RENDER_CONTEXT));
+        if (owner && owner->get_jwindow()) {
+            EventsCounterHelper helper(owner);
+            mainEnv->CallVoidMethod(owner->get_jwindow(), jGtkWindowNotifyBufferScale,
+                                    gdk_window_get_scale_factor(window), JNI_TRUE);
+            CHECK_JNI_EXCEPTION(mainEnv)
+            return;
+        }
+    }
+#endif
 
     if (window && !GDK_IS_X11_DISPLAY(gdk_window_get_display(window))) {
         switch (event->type) {
@@ -507,12 +542,8 @@ static void process_events(GdkEvent* event, gpointer data)
         }
     }
 
-    if ((window != NULL)
-            && !is_window_enabled_for_event(window, ctx, event->type)) {
-        return;
-    }
-
     EventsCounterHelper helper(ctx);
+    if (window && !is_window_enabled_for_event(ctx, event->type)) return;
 
     if ((event->type == GDK_KEY_PRESS || event->type == GDK_KEY_RELEASE) && ctx != NULL && ctx->filterIME(event)) {
         return;

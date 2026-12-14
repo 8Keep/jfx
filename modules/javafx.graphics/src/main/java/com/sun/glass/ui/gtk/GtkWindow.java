@@ -128,7 +128,8 @@ class GtkWindow extends Window {
     @Override
     protected boolean _setVisible(long ptr, boolean visible) {
         setVisibleImpl(ptr, visible);
-        return isVisible(ptr);
+        // A size allocation during show can invoke a listener that closes this window.
+        return !isClosed() && isVisible(ptr);
     }
 
     @Override
@@ -144,6 +145,34 @@ class GtkWindow extends Window {
         maximizeImpl(ptr, maximize, wasMaximized);
         notifyStateChanged(WindowEvent.MAXIMIZE);
         return maximize;
+    }
+
+    // The EGL subsurface has a separate set of entered outputs. Its buffers
+    // must use the GDK scale even when JavaFX renders the scene at 1x.
+    private int waylandBufferScale;
+
+    private void notifyBufferScale(int scale, boolean repaint) {
+        if (waylandBufferScale != scale) {
+            waylandBufferScale = scale;
+            if (repaint) notifyRescale();
+        }
+    }
+
+    @Override
+    public float getBufferScaleX() {
+        return waylandBufferScale > 0 ? waylandBufferScale : super.getBufferScaleX();
+    }
+
+    @Override
+    public float getBufferScaleY() {
+        return waylandBufferScale > 0 ? waylandBufferScale : super.getBufferScaleY();
+    }
+
+    // GDK reports logical coordinates. Wayland scales only the output buffer.
+    private void notifyOutputScale(int scale) {
+        if (getOutputScaleX() != scale || getOutputScaleY() != scale) {
+            notifyScaleChanged(1.0f, 1.0f, scale, scale);
+        }
     }
 
     protected void notifyStateChanged(final int state) {

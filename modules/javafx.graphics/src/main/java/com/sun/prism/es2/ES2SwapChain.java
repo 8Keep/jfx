@@ -95,12 +95,15 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
         this.msaa = pState.isMSAA();
         long nativeWindow = pState.getNativeWindow();
         drawable = ES2Pipeline.glFactory.createGLDrawable(
-                nativeWindow, context.getPixelFormat());
+                nativeWindow, context.getPixelFormat(), pState.getOutputWidth(), pState.getOutputHeight());
     }
 
     @Override
     public boolean lockResources(PresentableState pState) {
+        // Recreate the whole chain before locking its retained texture. An
+        // old surface can no longer be used if the new drawable fails to bind.
         if (this.pState != pState ||
+            drawable.getNativeWindow() != pState.getNativeWindow() ||
             pixelScaleFactorX != pState.getRenderScaleX() ||
             pixelScaleFactorY != pState.getRenderScaleY())
         {
@@ -147,6 +150,14 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
                     g.blit(stableBackbuffer, null,
                             0, 0, sw, sh, 0, dh, dw, 0);
                 } else {
+                    // With HiDPI disabled a Wayland buffer can still be an
+                    // integer multiple of the scene. Replicate each pixel.
+                    // Linear filtering here samples across the opposite edge
+                    // of the CLAMP_NOT_NEEDED backbuffer.
+                    if (!PrismSettings.allowHiDPIScaling) {
+                        stableBackbuffer.setLinearFiltering(!(dw > sw && dh > sh &&
+                                dw % sw == 0 && dh % sh == 0));
+                    }
                     drawTexture(g, stableBackbuffer,
                                 0, 0, dw, dh, 0, 0, sw, sh);
                 }
@@ -190,12 +201,6 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
 
     @Override
     public ES2Graphics createGraphics() {
-        if (drawable.getNativeWindow() != pState.getNativeWindow()) {
-            context.makeCurrent(null);
-            drawable.dispose();
-            drawable = ES2Pipeline.glFactory.createGLDrawable(
-                    pState.getNativeWindow(), context.getPixelFormat());
-        }
         drawable.resize(pState.getOutputWidth(), pState.getOutputHeight());
         context.makeCurrent(drawable);
 

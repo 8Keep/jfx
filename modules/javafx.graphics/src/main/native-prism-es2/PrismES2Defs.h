@@ -339,7 +339,9 @@ extern void initializeCtxInfo(ContextInfo *ctxInfo);
 extern void initializePixelFormatInfo(PixelFormatInfo *pfInfo);
 extern void initState(ContextInfo *ctxInfo);
 #ifdef LINUX
-extern void initLinuxGLFunctions(ContextInfo *ctxInfo);
+typedef void (*LinuxGLProc)(void);
+typedef LinuxGLProc (*LinuxGLResolver)(const char *name);
+extern const char *initLinuxGLFunctions(ContextInfo *ctxInfo, LinuxGLResolver resolve);
 #endif
 extern void deletePixelFormatInfo(PixelFormatInfo *pfInfo);
 
