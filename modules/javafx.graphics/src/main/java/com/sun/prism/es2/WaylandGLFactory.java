@@ -92,6 +92,10 @@ final class WaylandGLFactory extends GLFactory {
                                         GLContext share, boolean vsync) {
         long handle = nOpen(GtkPlatformFactory.getWaylandDisplay());
         if (handle == 0) throw new IllegalStateException("Cannot initialize Wayland EGL context");
+        if (requireZink && !isZink(handle)) {
+            nClose(handle);
+            throw new IllegalStateException("The GTK display did not select Zink");
+        }
         context = new Context(handle);
         return context;
     }

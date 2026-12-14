@@ -13,7 +13,7 @@ import time
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-PIPELINES = ("es2", "sw")
+PIPELINES = ("es2", "sw", "zink")
 # An incorrectly sized unscaled buffer is invalid at 2x with odd dimensions.
 WIDTH, HEIGHT = 721, 481
 # Use a different marker each time. An old frame left on screen after a
@@ -63,6 +63,8 @@ def check_log(text, pipeline):
         raise AssertionError(f"Missing {name} initialization")
     if pipeline != "sw" and "GLFactory using com.sun.prism.es2.WaylandGLFactory" not in text:
         raise AssertionError("Missing Wayland EGL factory")
+    if pipeline == "zink" and not re.search(r"^\s*Renderer:\s*zink\b", text, re.I | re.M):
+        raise AssertionError("Missing Zink renderer")
     if "PASSED" not in text.splitlines() or re.search(r"Exception|Error\b|uncaught:", text):
         raise AssertionError(text[-2200:])
 
@@ -174,6 +176,6 @@ def run(scale, pipelines):
 if __name__ == "__main__":
     selected = tuple(dict.fromkeys(sys.argv[1:])) or (*PIPELINES, "socket")
     if any(name not in (*PIPELINES, "socket") for name in selected):
-        sys.exit("Usage: test-weston.py [es2] [sw] [socket]")
+        sys.exit("Usage: test-weston.py [es2] [sw] [zink] [socket]")
     for factor in ((1,) if selected == ("socket",) else (1, 2)):
         run(factor, selected)

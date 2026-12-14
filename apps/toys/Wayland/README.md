@@ -44,3 +44,14 @@ separate connection and a configuration supporting a zero swap interval.
 With an inherited WAYLAND_SOCKET, use the normal ES2/SW fallback order.
 A failure creating the real context after the probe is reported to the
 caller. Restart with SW in that case.
+
+## Optional Mesa Zink experiment
+
+Use `bash apps/toys/Wayland/run.sh zink` or include `zink` in the Weston
+test selection. With no arguments, the latter now tests all three modes.
+This requires a Mesa OpenGL installation containing Zink and a Vulkan ICD.
+The script sets the Mesa overrides and requests only ES2 with
+`-Dprism.es2.requireZink=true`. The renderer check rejects an unexpected
+driver. Check its full name for software Vulkan such as lavapipe. Mesa
+translates OpenGL calls into Vulkan commands. Prism still uses ES2.
+The property and launcher are experimental diagnostics on the fork.

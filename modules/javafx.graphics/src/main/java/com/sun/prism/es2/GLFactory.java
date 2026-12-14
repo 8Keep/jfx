@@ -39,7 +39,7 @@ abstract class GLFactory {
     private static native String nGetGLVersion(long nativeCtxInfo);
 
     private static native boolean nWaylandEnabled();
-
+    static final boolean requireZink = Boolean.getBoolean("prism.es2.requireZink");
     private static final GLFactory platformFactory;
 
     /* Note: We are only storing the string information of a driver in this
@@ -209,6 +209,15 @@ abstract class GLFactory {
     boolean isNPOTSupported() {
         return (isGLExtensionSupported("GL_ARB_texture_non_power_of_two")
                     || isGLExtensionSupported("GL_OES_texture_npot"));
+    }
+
+    boolean isZink(long info) {
+        String renderer = nGetGLRenderer(info);
+        if (renderer != null && renderer.regionMatches(true, 0, "zink", 0, 4)) {
+            return true;
+        }
+        System.err.println("Prism ES2 requires Mesa Zink, found " + renderer);
+        return false;
     }
 
     boolean isVsyncSupported() { return true; }

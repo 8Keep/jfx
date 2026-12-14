@@ -69,6 +69,10 @@ public class ES2Pipeline extends GraphicsPipeline {
         if (glFactory != null) {
             es2Enabled = glFactory.initialize(PrismSettings.class,
                     pixelFormatAttributes);
+            if (es2Enabled && GLFactory.requireZink && !glFactory.isZink(glFactory.nativeCtxInfo)) {
+                glFactory.dispose();
+                es2Enabled = false;
+            }
             if (!es2Enabled && PrismSettings.verbose) {
                 System.out.println("GLFactory " + glFactory + " could not be initialized. ES2Pipeline not available.");
             }

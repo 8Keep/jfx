@@ -8,8 +8,12 @@ export GDK_BACKEND=wayland
 unset DISPLAY
 options=(--enable-native-access=javafx.graphics -Dprism.verbose=true)
 case "$pipeline" in
+    zink)
+        export MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink
+        options+=(-Dprism.order=es2 -Dprism.es2.requireZink=true)
+        ;;
     es2|sw) options+=("-Dprism.order=$pipeline") ;;
-    *) echo "Usage: $0 [es2|sw] [--stress] [--check-size] [--kiosk] [--handoff]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [es2|zink|sw] [--stress] [--check-size] [--kiosk] [--handoff]" >&2; exit 2 ;;
 esac
 if [[ -d "$here/lib" ]]; then
     modules="$here/lib"
