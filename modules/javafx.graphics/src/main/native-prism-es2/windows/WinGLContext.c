@@ -36,10 +36,7 @@
 
 extern void printAndReleaseResources(HWND hwnd, HGLRC hglrc,
         HDC hdc, LPCTSTR szAppName, char *message);
-extern HWND createDummyWindow(LPCTSTR szAppName);
-extern LONG WINAPI WndProc(HWND hWnd, UINT msg,
-        WPARAM wParam, LPARAM lParam);
-extern PIXELFORMATDESCRIPTOR getPFD(jint *attrArr);
+extern void deleteCtxInfo(ContextInfo *ctxInfo);
 
 /*
  * Class:     com_sun_prism_es2_WinGLContext
@@ -62,7 +59,6 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLContext_nInitialize
     const char *glExtensions;
     const char *wglExtensions;
     PFNWGLGETEXTENSIONSSTRINGARBPROC wglGetExtensionsStringARB = NULL;
-    PFNWGLSWAPINTERVALEXTPROC wglSwapIntervalEXT = NULL;
 
     DrawableInfo *dInfo = (DrawableInfo *) jlong_to_ptr(nativeDInfo);
     PixelFormatInfo *pfInfo = (PixelFormatInfo *) jlong_to_ptr(nativePFInfo);
@@ -74,7 +70,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLContext_nInitialize
     hdc = dInfo->hdc;
     pixelFormat = pfInfo->pixelFormat;
 
-    if (!winGL.setPixelFormat(hdc, pixelFormat, NULL)) {
+    if (!ensureWindowPixelFormat(hdc, pixelFormat)) {
         fprintf(stderr, "Failed in SetPixelFormat");
         return 0;
     }
@@ -102,6 +98,10 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLContext_nInitialize
 
     /* find out the version, major and minor version number */
     tmpVersionStr = _strdup(glVersion);
+    if (tmpVersionStr == NULL) {
+        printAndReleaseResources(NULL, hglrc, NULL, NULL, "Cannot copy GL version");
+        return 0;
+    }
     extractVersionInfo(tmpVersionStr, versionNumbers);
     free(tmpVersionStr);
 
@@ -165,7 +165,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLContext_nInitialize
     /* allocate the structure */
     ctxInfo = (ContextInfo *) malloc(sizeof (ContextInfo));
     if (ctxInfo == NULL) {
-        fprintf(stderr, "nInitialize: Failed in malloc\n");
+        printAndReleaseResources(NULL, hglrc, NULL, NULL, "Cannot allocate WGL context");
         return 0;
     }
 
@@ -176,9 +176,19 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLContext_nInitialize
     ctxInfo->rendererStr = _strdup(glRenderer);
     ctxInfo->glExtensionStr = _strdup(glExtensions);
     ctxInfo->wglExtensionStr = _strdup(wglExtensions);
+    if (!ctxInfo->versionStr || !ctxInfo->vendorStr || !ctxInfo->rendererStr ||
+            !ctxInfo->glExtensionStr || !ctxInfo->wglExtensionStr) {
+        deleteCtxInfo(ctxInfo);
+        free(ctxInfo);
+        printAndReleaseResources(NULL, hglrc, NULL, NULL, "Cannot copy WGL context data");
+        return 0;
+    }
     ctxInfo->versionNumbers[0] = versionNumbers[0];
     ctxInfo->versionNumbers[1] = versionNumbers[1];
     ctxInfo->hglrc = hglrc;
+    // Desktop WGL can read BGRA directly. Keep the live context consistent
+    // with the probe so snapshot readback avoids a CPU channel swap.
+    ctxInfo->gl2 = JNI_TRUE;
 
     /* set function pointers */
     ctxInfo->glActiveTexture = (PFNGLACTIVETEXTUREPROC)
@@ -330,12 +340,10 @@ JNIEXPORT void JNICALL Java_com_sun_prism_es2_WinGLContext_nMakeCurrent
     int interval;
     jboolean vSyncNeeded;
 
-    if ((ctxInfo == NULL) || (dInfo == NULL)) {
+    if (!ctxInfo || !dInfo || !wglMakeCurrent(dInfo->hdc, ctxInfo->hglrc)) {
+        jclass error = (*env)->FindClass(env, "java/lang/IllegalStateException");
+        if (error) (*env)->ThrowNew(env, error, "Cannot bind WGL context to drawable");
         return;
-    }
-
-    if (!wglMakeCurrent(dInfo->hdc, ctxInfo->hglrc)) {
-        fprintf(stderr, "Failed in wglMakeCurrent");
     }
 
     vSyncNeeded = ctxInfo->vSyncRequested && dInfo->onScreen;

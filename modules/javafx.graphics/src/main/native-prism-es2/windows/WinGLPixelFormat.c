@@ -35,8 +35,6 @@
 #include "com_sun_prism_es2_WinGLPixelFormat.h"
 
 extern HWND createDummyWindow(LPCTSTR szAppName);
-extern LONG WINAPI WndProc(HWND hWnd, UINT msg,
-        WPARAM wParam, LPARAM lParam);
 extern PIXELFORMATDESCRIPTOR getPFD(jint *attrArr);
 extern void printAndReleaseResources(HWND hwnd, HGLRC hglrc,
         HDC hdc, LPCTSTR szAppName, char *message);
@@ -60,6 +58,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLPixelFormat_nCreatePixelForm
         return 0;
     }
     attrs = (*env)->GetIntArrayElements(env, attrArr, NULL);
+    if (attrs == NULL) return 0;
     pfd = getPFD(attrs);
     (*env)->ReleaseIntArrayElements(env, attrArr, attrs, JNI_ABORT);
 
@@ -88,7 +87,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLPixelFormat_nCreatePixelForm
     /* allocate the structure */
     pfInfo = (PixelFormatInfo *) malloc(sizeof (PixelFormatInfo));
     if (pfInfo == NULL) {
-        fprintf(stderr, "nCreatePixelFormat: Failed in malloc\n");
+        printAndReleaseResources(hwnd, NULL, hdc, szAppName, "Cannot allocate WGL pixel format");
         return 0;
     }
 

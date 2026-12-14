@@ -30,10 +30,21 @@
 // entry points for pixel formats and presentation.
 typedef struct {
     int (WINAPI *choosePixelFormat)(HDC, const PIXELFORMATDESCRIPTOR *);
+    int (WINAPI *getPixelFormat)(HDC);
     BOOL (WINAPI *setPixelFormat)(HDC, int, const PIXELFORMATDESCRIPTOR *);
     BOOL (WINAPI *swapBuffers)(HDC);
 } WinGLDispatch;
 
 extern WinGLDispatch winGL;
+
+// GetDC can refer to a window that already has a pixel format, for
+// example when Prism recreates the swap chain for the same HWND.
+static __inline BOOL ensureWindowPixelFormat(HDC hdc, int requested) {
+    int existing = winGL.getPixelFormat(hdc);
+    if (existing != 0) {
+        return existing == requested;
+    }
+    return winGL.setPixelFormat(hdc, requested, NULL);
+}
 
 #endif

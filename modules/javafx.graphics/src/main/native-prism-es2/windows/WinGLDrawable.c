@@ -34,9 +34,6 @@
 #include "WinGLDispatch.h"
 #include "com_sun_prism_es2_WinGLDrawable.h"
 
-extern void printAndReleaseResources(HWND hwnd, HGLRC hglrc,
-        HDC hdc, LPCTSTR szAppName, char *message);
-
 /*
  * Class:     com_sun_prism_es2_WinGLDrawable
  * Method:    nCreateDrawable
@@ -58,16 +55,17 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLDrawable_nCreateDrawable
     }
     // TODO: Need to get the screen info in pfInfo to handle multi-monitor case. (JDK-8092267)
     hdc = GetDC(hwnd);
-
-    if (!winGL.setPixelFormat(hdc, pfInfo->pixelFormat, NULL)) {
-        printAndReleaseResources(NULL, NULL, hdc, NULL,
-                "nCreateHdc: Failed in SetPixelFormat");
+    if (!hdc) return 0;
+    if (!ensureWindowPixelFormat(hdc, pfInfo->pixelFormat)) {
+        ReleaseDC(hwnd, hdc);
+        fprintf(stderr, "Prism: cannot set the requested window pixel format\n");
         return 0;
     }
 
     /* allocate the structure */
     dInfo = (DrawableInfo *) malloc(sizeof (DrawableInfo));
     if (dInfo == NULL) {
+        ReleaseDC(hwnd, hdc);
         fprintf(stderr, "nCreateDrawable: Failed in malloc\n");
         return 0;
     }
@@ -140,7 +138,8 @@ JNIEXPORT void JNICALL Java_com_sun_prism_es2_WinGLDrawable_nReleaseDrawable
         return;
     }
 
-    if ((dInfo->hdc != NULL) && (dInfo->hwnd != NULL)) {
+    // The dummy drawable borrows the DC owned by PixelFormatInfo.
+    if (dInfo->onScreen && dInfo->hdc && dInfo->hwnd) {
         ReleaseDC(dInfo->hwnd, dInfo->hdc);
     }
 
