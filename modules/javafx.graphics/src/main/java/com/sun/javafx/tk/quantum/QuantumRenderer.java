@@ -26,6 +26,7 @@
 package com.sun.javafx.tk.quantum;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -38,7 +39,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import com.sun.glass.ui.Application;
 import com.sun.glass.ui.Screen;
-import com.sun.javafx.tk.CompletionListener;
 import com.sun.javafx.tk.RenderJob;
 import com.sun.prism.GraphicsPipeline;
 import com.sun.prism.GraphicsResource;
@@ -148,23 +148,12 @@ final class QuantumRenderer extends ThreadPoolExecutor  {
     }
 
     protected void createResourceFactory() {
-        final CountDownLatch createLatch = new CountDownLatch(1);
-
-        final CompletionListener createDone = job -> createLatch.countDown();
-
-        final Runnable factoryCreator = () -> {
-            ResourceFactory factory = GraphicsPipeline.getDefaultResourceFactory();
-            assert factory != null;
-        };
-
-        final RenderJob job = new RenderJob(factoryCreator, createDone);
-
-        submit(job);
-
-        try {
-            createLatch.await();
-        } catch (Throwable th) {
-            th.printStackTrace(System.err);
+        // A RenderJob only calls its completion listener on success. Factory
+        // initialization can still fail after a successful pipeline probe.
+        ResourceFactory factory = CompletableFuture.supplyAsync(
+                GraphicsPipeline::getDefaultResourceFactory, this).join();
+        if (factory == null) {
+            throw new IllegalStateException("No default graphics resource factory");
         }
     }
 
