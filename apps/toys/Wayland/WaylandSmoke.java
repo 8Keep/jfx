@@ -23,9 +23,9 @@
  * questions.
  */
 
-
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import javafx.animation.AnimationTimer;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -34,18 +34,24 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.effect.DropShadow;
 import javafx.scene.paint.Color;
+import javafx.scene.robot.Robot;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.Stage;
 
 /** Exercise real stages, controls, text, effects and repeated native-surface changes. */
 public final class WaylandSmoke extends Application {
+    private static volatile boolean completed;
+
     @Override public void start(Stage stage) {
         var options = getParameters().getRaw();
         boolean kiosk = options.contains("--kiosk");
         boolean stress = options.contains("--stress");
+        boolean handoff = options.contains("--handoff");
+        if (stress && handoff) throw new IllegalArgumentException("Run --stress and --handoff separately");
         boolean checkSize = options.contains("--check-size");
         String capture = System.getProperty("smoke.capture");
+        Robot robot = options.contains("--screen-pixels") ? new Robot() : null;
         var box = new Rectangle(120, 80, Color.RED);
         var button = new Button("JavaFX presentation test");
         button.relocate(28, 110);
@@ -59,38 +65,57 @@ public final class WaylandSmoke extends Application {
 
         var second = new Stage();
         var marker = new Rectangle(46, 46, Color.CYAN);
-        second.setScene(new Scene(new Group(marker), 280, 150, Color.BLACK));
-        if (stress) second.show();
+        second.setScene(new Scene(new Group(marker), 280, 150, Color.DARKGREEN));
+        // Keep the first marker unobscured while Robot samples the real desktop.
+        if (stress && robot == null) second.show();
 
         new AnimationTimer() {
-            int pulse;
-            double resizedWidth, resizedHeight;
+            int pulse = 1;
+            double initialWidth, initialHeight, resizedWidth, resizedHeight;
             Path waitingFor;
+            long screenDeadline;
+
+            private boolean checkFrame(Stage target, Color expected, long now) {
+                // Check presentation first. A snapshot can force rendering and
+                // otherwise hide a missing repaint or a stale swapchain.
+                if (capture != null) {
+                    if (waitingFor == null) {
+                        waitingFor = Path.of(capture, "resume-" + pulse);
+                        System.out.printf(Locale.ROOT, "Ready %d %.0fx%.0f scale %.1fx%.1f%n",
+                                pulse, target.getScene().getWidth(), target.getScene().getHeight(),
+                                target.getOutputScaleX(), target.getOutputScaleY());
+                    }
+                    if (!Files.exists(waitingFor)) return false;
+                }
+                if (robot != null) {
+                    var point = target.getScene().getRoot().localToScreen(40, 40);
+                    var actual = robot.getPixelColor(point);
+                    if (!expected.equals(actual)) {
+                        if (screenDeadline == 0) screenDeadline = now + 4_000_000_000L;
+                        if (now < screenDeadline) return false;
+                        throw new AssertionError("Pulse " + pulse + " screen pixel at " + point
+                                + " was " + actual + ", expected " + expected);
+                    }
+                    screenDeadline = 0;
+                }
+                waitingFor = null;
+                var current = target.getScene();
+                var pixels = current.snapshot(null).getPixelReader();
+                if (!expected.equals(pixels.getColor(40, 40))) {
+                    throw new AssertionError("Unexpected scene pixel at pulse " + pulse);
+                }
+                System.out.printf(Locale.ROOT, "Pulse %d %.0fx%.0f %08x scale %.1f%n", pulse,
+                        current.getWidth(), current.getHeight(), pixels.getArgb(40, 40),
+                        target.getOutputScaleX());
+                return true;
+            }
 
             @Override public void handle(long now) {
                 try {
-                    if (waitingFor != null && !Files.exists(waitingFor)) return;
-                    waitingFor = null;
-                    pulse++;
-                    if (pulse == 15 || pulse == 45 || pulse == 80) {
-                        int pixel = scene.snapshot(null).getPixelReader().getArgb(40, 40);
-                        if (pixel != (pulse == 15 ? 0xffff0000 : 0xff00ff00)) {
-                            throw new AssertionError("Unexpected scene pixel at pulse " + pulse);
-                        }
-                        if (pulse == 45) {
-                            resizedWidth = scene.getWidth();
-                            resizedHeight = scene.getHeight();
-                            if (checkSize && (resizedWidth == 360 || resizedHeight == 220)) {
-                                throw new AssertionError("Resize was ignored");
-                            }
-                        }
-                        if (checkSize && pulse == 80 && (scene.getWidth() != resizedWidth ||
-                                scene.getHeight() != resizedHeight)) {
-                            throw new AssertionError("Reopening changed the scene size");
-                        }
-                        System.out.printf("Pulse %d %.0fx%.0f %08x scale %.1f%n", pulse,
-                                scene.getWidth(), scene.getHeight(), pixel, stage.getOutputScaleX());
-                        if (capture != null) waitingFor = Path.of(capture, "resume-" + pulse);
+                    if (pulse == 15) {
+                        if (!checkFrame(stage, Color.RED, now)) return;
+                        initialWidth = scene.getWidth();
+                        initialHeight = scene.getHeight();
                     }
                     if (pulse == 20) {
                         box.setFill(Color.LIME);
@@ -99,14 +124,59 @@ public final class WaylandSmoke extends Application {
                             stage.setHeight(320);
                         }
                     }
+                    if (pulse == 45) {
+                        if (!checkFrame(stage, Color.LIME, now)) return;
+                        resizedWidth = scene.getWidth();
+                        resizedHeight = scene.getHeight();
+                        if (checkSize && (resizedWidth == initialWidth || resizedHeight == initialHeight)) {
+                            throw new AssertionError("Resize was ignored");
+                        }
+                    }
                     if (pulse == 55) {
                         stage.hide();
+                        box.setFill(Color.MAGENTA);
                         stage.show();
+                    }
+                    if (pulse == 80) {
+                        if (!checkFrame(stage, Color.MAGENTA, now)) return;
+                        if (checkSize && (scene.getWidth() != resizedWidth ||
+                                scene.getHeight() != resizedHeight)) {
+                            throw new AssertionError("Reopening changed the scene size");
+                        }
+                        if (stress && robot != null) second.show();
+                    }
+                    if (handoff) {
+                        if (pulse == 90) {
+                            second.show();
+                            stage.hide();
+                        }
+                        if (pulse == 110 && !checkFrame(second, Color.CYAN, now)) return;
+                        if (pulse == 120) {
+                            stage.show();
+                            second.hide();
+                            box.setFill(Color.YELLOW);
+                        }
+                        if (pulse == 140 && !checkFrame(stage, Color.YELLOW, now)) return;
                     }
                     if (stress) {
                         dot.setTranslateX(65 * Math.sin(pulse * 0.1));
                         marker.setTranslateX(pulse % 180);
-                        if (pulse > 80 && pulse % 20 == 0) {
+                        // Recreate the swapchain while the native window remains
+                        // mapped. WGL must reuse the original HWND pixel format.
+                        if (pulse == 165) {
+                            if (robot != null) second.hide();
+                            var replacement = new Rectangle(80, 80, Color.BLUE);
+                            stage.setScene(new Scene(new Group(replacement), scene.getWidth(),
+                                    scene.getHeight(), Color.SILVER));
+                        }
+                        if (pulse == 185 && !checkFrame(stage, Color.BLUE, now)) return;
+                        if (pulse == 195) stage.setScene(scene);
+                        if (pulse == 215) {
+                            if (!checkFrame(stage, Color.MAGENTA, now)) return;
+                            if (robot != null) second.show();
+                        }
+                        if (pulse > 80 && pulse < 310 && pulse % 20 == 0 &&
+                                (pulse < 165 || pulse > 215)) {
                             second.hide();
                             second.show();
                             stage.setWidth(440 + pulse % 170);
@@ -117,11 +187,12 @@ public final class WaylandSmoke extends Application {
                             if (pixel != 0xff00ffff) throw new AssertionError("Second scene failed");
                         }
                     }
-                    if (pulse == (stress ? 320 : 90)) {
+                    if (pulse == (stress ? 320 : handoff ? 150 : 90)) {
                         stop();
-                        System.out.println("PASSED");
+                        completed = true;
                         Platform.exit();
                     }
+                    pulse++;
                 } catch (Throwable failure) {
                     failure.printStackTrace();
                     System.exit(1);
@@ -130,5 +201,20 @@ public final class WaylandSmoke extends Application {
         }.start();
     }
 
-    public static void main(String[] args) { launch(args); }
+    public static void main(String[] args) {
+        // The render thread can stall while holding the lock needed for FX
+        // shutdown. A watchdog on an independent thread also bounds that case.
+        Thread.ofPlatform().daemon().start(() -> {
+            try {
+                Thread.sleep(120_000);
+            } catch (InterruptedException interrupted) {
+                return;
+            }
+            System.err.println("Timed out waiting for JavaFX to finish");
+            Runtime.getRuntime().halt(1);
+        });
+        launch(args);
+        if (!completed) throw new AssertionError("JavaFX exited before the test finished");
+        System.out.println("PASSED");
+    }
 }

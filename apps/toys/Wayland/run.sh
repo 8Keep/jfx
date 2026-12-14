@@ -13,7 +13,7 @@ case "$pipeline" in
         options+=(-Dprism.order=es2 -Dprism.es2.requireZink=true)
         ;;
     es2|sw) options+=("-Dprism.order=$pipeline") ;;
-    *) echo "Usage: $0 [es2|zink|sw] [--stress] [--check-size]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [es2|zink|sw] [--stress] [--check-size] [--kiosk] [--handoff]" >&2; exit 2 ;;
 esac
 if [[ -d "$here/lib" ]]; then
     modules="$here/lib"
@@ -26,5 +26,18 @@ else
     native=$(find "$root/modules/javafx.graphics/build/libs" -name '*.so' -printf '%h\n' | sort -u | paste -sd:)
 fi
 if [[ -n "${SMOKE_CAPTURE:-}" ]]; then options+=("-Dsmoke.capture=$SMOKE_CAPTURE"); fi
-exec java --module-path "$modules" --add-modules javafx.controls "-Djava.library.path=$native" \
-    "${options[@]}" "$here/WaylandSmoke.java" "$@"
+launch=(java --module-path "$modules" --add-modules javafx.controls "-Djava.library.path=$native" \
+    "${options[@]}" "$here/WaylandSmoke.java" "$@")
+if [[ -n "${SMOKE_CAPTURE:-}" ]]; then
+    # The capture harness checks logs and needs the JVM's PID for timeout cleanup.
+    exec "${launch[@]}"
+fi
+# Quantum can report a paint failure to stderr and continue rendering.
+# Require a completed test and check for those failures even on a zero exit.
+"${launch[@]}" 2>&1 | awk '
+    /^PASSED$/ { passed = 1; next }
+    /^[[:alnum:]_.$]+(Exception|Error)(:|$)|Exception in thread|uncaught:/ { failed = 1 }
+    { print; fflush() }
+    END { if (!passed || failed) exit 1 }
+'
+echo PASSED
