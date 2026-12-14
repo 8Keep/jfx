@@ -178,6 +178,9 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLContext_nInitialize
     ctxInfo->versionNumbers[0] = versionNumbers[0];
     ctxInfo->versionNumbers[1] = versionNumbers[1];
     ctxInfo->hglrc = hglrc;
+    // Match the desktop GL probe so readback uses BGRA directly instead
+    // of swapping the red and blue channels on the CPU.
+    ctxInfo->gl2 = JNI_TRUE;
 
     /* set function pointers */
     ctxInfo->glActiveTexture = (PFNGLACTIVETEXTUREPROC)
