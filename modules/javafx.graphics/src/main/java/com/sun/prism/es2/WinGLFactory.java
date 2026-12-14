@@ -31,9 +31,16 @@ import java.util.HashMap;
 class WinGLFactory extends GLFactory {
 
     private static native long nInitialize(int[] attrArr);
+    private static native void nDispose(long context, long pixelFormat);
     private static native int nGetAdapterOrdinal(long hMonitor);
     private static native int nGetAdapterCount();
     private static native boolean nGetIsGL2(long nativeCtxInfo);
+
+    // The single WGL adapter owns one live context and its bootstrap window.
+    // nativeCtxInfo is the separate, short-lived probe's driver information.
+    private GLContext context;
+    private GLDrawable dummy;
+    private GLPixelFormat format;
 
     // Entries must be in lowercase and null string is a wild card
     private GLGPUInfo preQualificationFilter[] = null;
@@ -57,23 +64,64 @@ class WinGLFactory extends GLFactory {
     @Override
     GLContext createGLContext(GLDrawable drawable, GLPixelFormat pformat,
             GLContext shareCtx, boolean vSyncRequest) {
-        // No need to pass down shareCtx as we don't use shared ctx on Windows
-        return new WinGLContext(drawable, pformat, vSyncRequest);
+        context = new WinGLContext(drawable, pformat, vSyncRequest);
+        if (context.nativeCtxInfo == 0) {
+            releaseContext();
+            throw new IllegalStateException("Cannot initialize the requested WGL context");
+        }
+        return context;
     }
 
     @Override
     GLDrawable createDummyGLDrawable(GLPixelFormat pixelFormat) {
-        return new WinGLDrawable(pixelFormat);
+        dummy = new WinGLDrawable(pixelFormat);
+        if (dummy.getNativeDrawableInfo() == 0) {
+            releaseContext();
+            throw new IllegalStateException("Cannot create the WGL bootstrap drawable");
+        }
+        return dummy;
     }
 
     @Override
     GLDrawable createGLDrawable(long nativeWindow, GLPixelFormat pixelFormat) {
-        return new WinGLDrawable(nativeWindow, pixelFormat);
+        GLDrawable drawable = new WinGLDrawable(nativeWindow, pixelFormat);
+        if (drawable.getNativeDrawableInfo() == 0) {
+            throw new IllegalStateException("Cannot create the WGL window drawable");
+        }
+        return drawable;
     }
 
     @Override
     GLPixelFormat createGLPixelFormat(long nativeScreen, Attributes attributes) {
-        return new WinGLPixelFormat(nativeScreen, attributes);
+        format = new WinGLPixelFormat(nativeScreen, attributes);
+        if (format.getNativePFInfo() == 0) {
+            throw new IllegalStateException("Cannot choose the WGL pixel format");
+        }
+        return format;
+    }
+
+    private void releaseContext() {
+        if (dummy != null) {
+            dummy.dispose();
+            dummy = null;
+        }
+        nDispose(context == null ? 0 : context.nativeCtxInfo,
+                format == null ? 0 : format.getNativePFInfo());
+        if (context != null) {
+            context.nativeCtxInfo = 0;
+            context = null;
+        }
+        if (format != null) {
+            format.setNativePFInfo(0);
+            format = null;
+        }
+    }
+
+    @Override
+    void dispose() {
+        releaseContext();
+        nDispose(nativeCtxInfo, 0);
+        nativeCtxInfo = 0;
     }
 
     @Override

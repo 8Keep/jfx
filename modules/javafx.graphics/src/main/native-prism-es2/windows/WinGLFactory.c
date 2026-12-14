@@ -39,9 +39,11 @@ JNIEXPORT jint JNICALL JNI_OnLoad_prism_es2(JavaVM *vm, void *reserved) {
 }
 #endif // STATIC_BUILD
 
+extern void deleteCtxInfo(ContextInfo *ctxInfo);
+
 PIXELFORMATDESCRIPTOR getPFD(jint* attrArr) {
 
-    static PIXELFORMATDESCRIPTOR pfd = {
+    PIXELFORMATDESCRIPTOR pfd = {
         sizeof (PIXELFORMATDESCRIPTOR),
         1, /* Version number */
         PFD_SUPPORT_OPENGL,
@@ -78,14 +80,6 @@ PIXELFORMATDESCRIPTOR getPFD(jint* attrArr) {
     return pfd;
 }
 
-LONG WINAPI WndProc(HWND hWnd, UINT msg,
-        WPARAM wParam, LPARAM lParam) {
-
-    /* This function handles any messages that we didn't. */
-    /* (Which is most messages) It belongs to the OS. */
-    return (LONG) DefWindowProc(hWnd, msg, wParam, lParam);
-}
-
 HWND createDummyWindow(LPCTSTR szAppName) {
     static LPCTSTR szTitle = L"Dummy Window";
     WNDCLASS wc; /* windows class structure */
@@ -95,7 +89,7 @@ HWND createDummyWindow(LPCTSTR szAppName) {
     /* Fill in window class structure with parameters that */
     /*  describe the main window. */
     wc.style = CS_HREDRAW | CS_VREDRAW; /* Class style(s). */
-    wc.lpfnWndProc = (WNDPROC) WndProc; /* Window Procedure */
+    wc.lpfnWndProc = DefWindowProc;
     wc.cbClsExtra = 0; /* No per-class extra data. */
     wc.cbWndExtra = 0; /* No per-window extra data. */
     wc.hInstance = NULL; /* Owner of this class */
@@ -139,15 +133,14 @@ void printAndReleaseResources(HWND hwnd, HGLRC hglrc, HDC hdc,
     if (message != NULL) {
         fprintf(stderr, "%s\n", message);
     }
-    wglMakeCurrent(NULL, NULL);
     if (hglrc != NULL) {
+        if (wglGetCurrentContext() == hglrc) {
+            wglMakeCurrent(NULL, NULL);
+        }
         wglDeleteContext(hglrc);
     }
     if ((hdc != NULL) && (hwnd != NULL)) {
         ReleaseDC(hwnd, hdc);
-    }
-    if (hdc != NULL) {
-        DeleteObject(hdc);
     }
     if (hwnd != NULL) {
         DestroyWindow(hwnd);
@@ -158,7 +151,7 @@ void printAndReleaseResources(HWND hwnd, HGLRC hglrc, HDC hdc,
 /*
  * Class:     com_sun_prism_es2_WinGLFactory
  * Method:    nInitialize
- * Signature: ([I[J)J
+ * Signature: ([I)J
  */
 JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLFactory_nInitialize
 (JNIEnv *env, jclass class, jintArray attrArr) {
@@ -184,6 +177,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLFactory_nInitialize
         return 0;
     }
     attrs = (*env)->GetIntArrayElements(env, attrArr, NULL);
+    if (attrs == NULL) return 0;
     pfd = getPFD(attrs);
     (*env)->ReleaseIntArrayElements(env, attrArr, attrs, JNI_ABORT);
 
@@ -242,6 +236,10 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLFactory_nInitialize
 
     /* find out the version, major and minor version number */
     tmpVersionStr = _strdup(glVersion);
+    if (tmpVersionStr == NULL) {
+        printAndReleaseResources(hwnd, hglrc, hdc, szAppName, "Cannot copy GL version");
+        return 0;
+    }
     extractVersionInfo(tmpVersionStr, versionNumbers);
     free(tmpVersionStr);
 
@@ -310,7 +308,7 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLFactory_nInitialize
     /* allocate the structure */
     ctxInfo = (ContextInfo *) malloc(sizeof (ContextInfo));
     if (ctxInfo == NULL) {
-        fprintf(stderr, "nInitialize: Failed in malloc\n");
+        printAndReleaseResources(hwnd, hglrc, hdc, szAppName, "Cannot allocate WGL probe");
         return 0;
     }
 
@@ -321,12 +319,36 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_es2_WinGLFactory_nInitialize
     ctxInfo->rendererStr = _strdup(glRenderer);
     ctxInfo->glExtensionStr = _strdup(glExtensions);
     ctxInfo->wglExtensionStr = _strdup(wglExtensions);
+    if (!ctxInfo->versionStr || !ctxInfo->vendorStr || !ctxInfo->rendererStr ||
+            !ctxInfo->glExtensionStr || !ctxInfo->wglExtensionStr) {
+        deleteCtxInfo(ctxInfo);
+        free(ctxInfo);
+        printAndReleaseResources(hwnd, hglrc, hdc, szAppName, "Cannot copy WGL probe data");
+        return 0;
+    }
     ctxInfo->versionNumbers[0] = versionNumbers[0];
     ctxInfo->versionNumbers[1] = versionNumbers[1];
     ctxInfo->gl2 = JNI_TRUE;
 
     printAndReleaseResources(hwnd, hglrc, hdc, szAppName, NULL);
     return ptr_to_jlong(ctxInfo);
+}
+
+JNIEXPORT void JNICALL Java_com_sun_prism_es2_WinGLFactory_nDispose
+(JNIEnv *env, jclass cls, jlong nativeCtxInfo, jlong nativePFInfo) {
+    ContextInfo *ctx = (ContextInfo *) jlong_to_ptr(nativeCtxInfo);
+    PixelFormatInfo *format = (PixelFormatInfo *) jlong_to_ptr(nativePFInfo);
+    if (ctx) {
+        if (ctx->hglrc && wglGetCurrentContext() == ctx->hglrc) {
+            wglMakeCurrent(NULL, NULL);
+        }
+        deleteCtxInfo(ctx);
+        free(ctx);
+    }
+    if (format) {
+        deletePixelFormatInfo(format);
+        free(format);
+    }
 }
 
 /*
