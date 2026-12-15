@@ -112,6 +112,8 @@ The following commits are in the history of the fork’s `master`. Submit each i
 | 14 | [`4f2cb9681`](https://github.com/8Keep/jfx/commit/4f2cb9681d91b5eef69a0fff7c12c53f08bb91a3) Software rectangle fills | Check negative scales, clipping, gradients and image patterns. The measured benefit is lower allocation. |
 | 15 | [`4ebbbed70`](https://github.com/8Keep/jfx/commit/4ebbbed7025fa0c0a32568da94bda632c3bbb1cb) Glyph direction analysis | Exercise both RTL directions, mixed scripts and directional controls. Only printable ASCII in LTR paragraphs takes the shortcut. |
 | 16 | [`cf6f3bb6d`](https://github.com/8Keep/jfx/commit/cf6f3bb6ddfce856eace342c00d2ee85daf49d54) Label clipping | Check truncation, ellipsis and mixed-direction text independently of the glyph change. |
+| 17 | [`aed914a42`](https://github.com/8Keep/jfx/commit/aed914a42d05a2ea55c2d4fafe249cc4b567d6d7) Embedded scene resize | Independent fix. An equal-area resize still changes the stride. Check both directions on SW and ES2. |
+| 18 | [`af1cd4b61`](https://github.com/8Keep/jfx/commit/af1cd4b612669385c17c646f2bad15ad2ec35d01) Embedded scene transfer | Follow 17. The host copies from a packed software surface under the render lock. Window uploads remain queued. |
 
 ### Graphics and controls regression checks
 
@@ -125,6 +127,17 @@ bash gradlew :graphics:test \
   --tests test.javafx.text.TestGlyphLayoutBreakRuns
 bash gradlew -PFULL_TEST=true :systemTests:test --tests test.javafx.scene.text.TextNodeTest
 ```
+
+### Embedded scene checks
+
+For 17 and 18, run the real-toolkit test on a desktop or virtual display.
+
+```sh
+bash gradlew -PFULL_TEST=true :systemTests:test \
+  --tests test.com.sun.javafx.tk.quantum.EmbeddedScenePixelsTest
+```
+
+Exercise both software Prism and ES2. The resize regression also affects the stock JavaFX 25 host path. Compare the second change against 17 alone and check partial repaints, host-owned buffers, scale changes and the lifetime of the underlying pixel array. The [jME test instructions](https://github.com/8Keep/jme-jfx/blob/master/docs/gpu-transfers.md#embedded-javafx-hud) exercise the fork as a consumer.
 
 ### Wayland review boundary
 
