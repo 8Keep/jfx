@@ -67,6 +67,52 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  */
 public class ConverterTest {
+    @Test
+    public void testIntRowsPreserveBufferState() {
+        IntBuffer src = directIntBuffer(3, 24);
+        IntBuffer dst = directIntBuffer(2, 24);
+        for (int i = 0; i < src.capacity(); i++) {
+            src.put(i, 0xff000000 | i);
+        }
+        src.limit(22).position(18).mark().position(20);
+        dst.limit(21).position(17).mark().position(19);
+
+        IntArgbPre.ToIntArgbPreConverter().convert(src, 2, 5, dst, 1, 6, 3, 2);
+
+        assertEquals(0xff000002, dst.get(1));
+        assertEquals(0, dst.get(4));
+        assertEquals(0xff000009, dst.get(9));
+        assertEquals(22, src.limit());
+        assertEquals(21, dst.limit());
+        assertEquals(20, src.position());
+        assertEquals(19, dst.position());
+        assertEquals(18, src.reset().position());
+        assertEquals(17, dst.reset().position());
+    }
+
+    @Test
+    public void testByteRowsPreserveBufferState() {
+        ByteBuffer src = directByteBuffer(3, 64);
+        ByteBuffer dst = directByteBuffer(2, 64);
+        for (int i = 0; i < src.capacity(); i++) {
+            src.put(i, (byte) i);
+        }
+        src.limit(60).position(45).mark().position(52);
+        dst.limit(58).position(47).mark().position(53);
+
+        ByteBgraPre.ToByteBgraPreConverter().convert(src, 4, 16, dst, 8, 20, 3, 2);
+
+        assertEquals(4, dst.get(8));
+        assertEquals(0, dst.get(20));
+        assertEquals(31, dst.get(39));
+        assertEquals(60, src.limit());
+        assertEquals(58, dst.limit());
+        assertEquals(52, src.position());
+        assertEquals(53, dst.position());
+        assertEquals(45, src.reset().position());
+        assertEquals(47, dst.reset().position());
+    }
+
     static ByteBuffer heapByteBuffer(int off, int len) {
         ByteBuffer bbuf = ByteBuffer.allocate(off + len);
         if (off > 0) {
