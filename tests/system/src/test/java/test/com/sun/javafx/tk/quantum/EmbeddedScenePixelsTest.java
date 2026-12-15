@@ -129,6 +129,46 @@ public class EmbeddedScenePixelsTest implements HostInterface {
         assertEquals(0, wider.get(width + WIDTH - 1));
     }
 
+    @Test
+    public void delayedReadAndIndependentHostBuffer() throws Exception {
+        IntBuffer first = ByteBuffer.allocateDirect(WIDTH * HEIGHT * Integer.BYTES)
+                .order(ByteOrder.nativeOrder()).asIntBuffer();
+        assertTrue(peer.getPixels(first, WIDTH, HEIGHT));
+        runOnFXThread(() -> tile.setFill(Color.BLUE));
+        awaitColor(BLUE);
+
+        // Read again outside the repaint callback, as an asynchronous host does.
+        IntBuffer second = IntBuffer.allocate(WIDTH * HEIGHT);
+        assertTrue(peer.getPixels(second, WIDTH, HEIGHT));
+        for (int i = 0; i < WIDTH * HEIGHT; i++) {
+            boolean inside = i % WIDTH < WIDTH / 2;
+            assertEquals(inside ? RED : 0, first.get(i));
+            assertEquals(inside ? BLUE : 0, second.get(i));
+        }
+    }
+
+    @Test
+    public void replaceSurfaceWhenScaleChanges() throws Exception {
+        runOnFXThread(() -> {
+            peer.setPixelScaleFactors(1.5f, 1.5f);
+            tile.setFill(Color.BLUE);
+        });
+        int width = WIDTH * 3 / 2;
+        int height = HEIGHT * 3 / 2;
+        IntBuffer scaled = IntBuffer.allocate(width * height);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline
+                && frames.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+            if (peer.getPixels(scaled.clear(), WIDTH, HEIGHT)
+                    && scaled.get((height - 1) * width) == BLUE) {
+                assertEquals(BLUE, scaled.get(width / 2 - 1));
+                assertEquals(0, scaled.get(width / 2));
+                return;
+            }
+        }
+        fail("Timed out waiting for the scaled frame");
+    }
+
     @Override public void setEmbeddedStage(EmbeddedStageInterface stage) {
         if (stage != null) {
             stage.setSize(WIDTH, HEIGHT);

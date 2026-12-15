@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2022, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -154,11 +154,20 @@ final class UploadingPainter extends ViewPainter {
                 rtt = rttexture;
             }
 
+            int[] rawbits = rtt.getPixels();
+            // An embedded scene reads back under renderLock, so its host can
+            // copy directly from the painter's persistent software surface.
+            // Window uploads run asynchronously and need a separate snapshot.
+            if (rawbits != null && sceneState.getScene() instanceof EmbeddedScene embedded
+                    && rtt == rttexture && !rtt.isVolatile() && rawbits.length == outWidth * outHeight) {
+                if (sceneState.isValid()) {
+                    embedded.uploadPixels(rawbits, outWidth, outHeight, outScaleX, outScaleY);
+                }
+                return;
+            }
+
             Pixels pix = pixelSource.getUnusedPixels(outWidth, outHeight, outScaleX, outScaleY);
             IntBuffer bits = (IntBuffer) pix.getPixels();
-
-            int rawbits[] = rtt.getPixels();
-
             if (rawbits != null) {
                 bits.put(rawbits, 0, outWidth * outHeight);
             } else {
@@ -184,6 +193,11 @@ final class UploadingPainter extends ViewPainter {
 
         } catch (Throwable th) {
             errored = true;
+            if (sceneState.getScene() instanceof EmbeddedScene embedded) {
+                // A failed paint can leave the shared surface partially updated.
+                embedded.invalidateSharedPixels();
+                freshBackBuffer = true;
+            }
             th.printStackTrace(System.err);
         } finally {
             if (rttexture != null && rttexture.isLocked()) {

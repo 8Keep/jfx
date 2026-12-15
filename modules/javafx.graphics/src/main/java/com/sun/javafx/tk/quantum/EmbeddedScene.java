@@ -175,13 +175,32 @@ final class EmbeddedScene extends GlassScene implements EmbeddedSceneInterface {
         return pixelFormat;
     }
 
-    // Called by EmbeddedPainter on the render thread under renderLock
+    // Called on the render thread under the same lock as getPixels().
     void uploadPixels(Pixels pixels) {
-        texBits = (IntBuffer)pixels.getPixels();
-        texLineStride = pixels.getWidthUnsafe();
-        texHeight = pixels.getHeightUnsafe();
-        texScaleFactorX = pixels.getScaleXUnsafe();
-        texScaleFactorY = pixels.getScaleYUnsafe();
+        texBits = (IntBuffer) pixels.getPixels();
+        notifyHost(pixels.getWidthUnsafe(), pixels.getHeightUnsafe(),
+                pixels.getScaleXUnsafe(), pixels.getScaleYUnsafe());
+    }
+
+    void uploadPixels(int[] pixels, int width, int height, float scaleX, float scaleY) {
+        // Only this scene reads the array. The host still gets its own copy.
+        if (texBits == null || !texBits.hasArray() || texBits.array() != pixels) {
+            texBits = IntBuffer.wrap(pixels);
+        }
+        notifyHost(width, height, scaleX, scaleY);
+    }
+
+    void invalidateSharedPixels() {
+        if (texBits != null && texBits.hasArray()) {
+            texBits = null;
+        }
+    }
+
+    private void notifyHost(int width, int height, float scaleX, float scaleY) {
+        texLineStride = width;
+        texHeight = height;
+        texScaleFactorX = scaleX;
+        texScaleFactorY = scaleY;
         if (host != null) {
             host.repaint();
         }
