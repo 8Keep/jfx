@@ -282,6 +282,17 @@ public class Utils {
         }
     }
 
+    private static boolean isMixedDirection(String text) {
+        // Printable ASCII in a left-to-right paragraph cannot have mixed levels.
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch < ' ' || ch > '~') {
+                return new Bidi(text, Bidi.DIRECTION_LEFT_TO_RIGHT).isMixed();
+            }
+        }
+        return false;
+    }
+
     /**
      * Computes the actual text to be shown in the Labeled with the text wrapping disabled:
      * unmodified if it fits into available area,
@@ -368,7 +379,7 @@ public class Utils {
                 // JDK-8101897: Use a faster algorithm for the most common case
                 // where truncation happens at the end, i.e. for ELLIPSIS and
                 // CLIP, but not for other cases such as WORD_ELLIPSIS, etc.
-                if (style == ELLIPSIS && !new Bidi(text, Bidi.DIRECTION_LEFT_TO_RIGHT).isMixed()) {
+                if (style == ELLIPSIS && !isMixedDirection(text)) {
                     int hit = computeTruncationIndex(font, text, width - ellipsisWidth);
                     if (hit < 0 || hit >= text.length()) {
                         return text;
