@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -65,6 +65,7 @@ final class EmbeddedScene extends GlassScene implements EmbeddedSceneInterface {
 
     private volatile IntBuffer  texBits;
     private volatile int        texLineStride; // pre-scaled
+    private volatile int        texHeight;
     private volatile float      texScaleFactorX = 1.0f;
     private volatile float      texScaleFactorY = 1.0f;
 
@@ -178,6 +179,7 @@ final class EmbeddedScene extends GlassScene implements EmbeddedSceneInterface {
     void uploadPixels(Pixels pixels) {
         texBits = (IntBuffer)pixels.getPixels();
         texLineStride = pixels.getWidthUnsafe();
+        texHeight = pixels.getHeightUnsafe();
         texScaleFactorX = pixels.getScaleXUnsafe();
         texScaleFactorY = pixels.getScaleYUnsafe();
         if (host != null) {
@@ -235,26 +237,23 @@ final class EmbeddedScene extends GlassScene implements EmbeddedSceneInterface {
             scaledWidth = (int) Math.ceil(scaledWidth * texScaleFactorX);
             scaledHeight = (int) Math.ceil(scaledHeight * texScaleFactorY);
 
+            // A resize can change the stride without changing the area.
+            // The pixel source may also reuse a larger buffer after a shrink.
+            int w = Math.min(scaledWidth, texLineStride);
+            int h = Math.min(scaledHeight, texHeight);
             dest.rewind();
-            texBits.rewind();
-            if (dest.capacity() != texBits.capacity()) {
-                // Calculate the intersection of the dest & src images.
-                int w = Math.min(scaledWidth, texLineStride);
-                int h = Math.min(scaledHeight, texBits.capacity() / texLineStride);
-
-                // Copy the intersection to the dest.
-                // The backed array of the textureBits may not be available,
-                // so not relying on it.
-                int[] linebuf = new int[w];
-                for (int i = 0; i < h; i++) {
-                    texBits.position(i * texLineStride);
-                    texBits.get(linebuf, 0, w);
-                    dest.position(i * scaledWidth);
-                    dest.put(linebuf);
-                }
+            if (w <= 0 || h <= 0) {
                 return true;
             }
-            dest.put(texBits);
+
+            if (scaledWidth == texLineStride) {
+                dest.put(0, texBits, 0, w * h);
+            } else {
+                for (int i = 0; i < h; i++) {
+                    dest.put(i * scaledWidth, texBits, i * texLineStride, w);
+                }
+            }
+            dest.position((h - 1) * scaledWidth + w);
             return true;
         });
     }
