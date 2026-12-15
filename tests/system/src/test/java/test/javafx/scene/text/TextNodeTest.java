@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2013, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -28,10 +28,12 @@ package test.javafx.scene.text;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import javafx.geometry.Bounds;
+import javafx.geometry.NodeOrientation;
 import javafx.geometry.VPos;
 import javafx.scene.shape.LineTo;
 import javafx.scene.shape.MoveTo;
@@ -57,6 +59,16 @@ public class TextNodeTest {
         } catch (InterruptedException ex) {
             fail("Unexpected exception: " + ex);
         }
+    }
+
+    @Test public void testWrappingRightToLeftRun() {
+        // A narrow wrap splits a shaped run in place. The first line must
+        // be shaped again using only the characters that remain in the run.
+        Text text = new Text("..");
+        text.setNodeOrientation(NodeOrientation.RIGHT_TO_LEFT);
+        double singleLineHeight = text.getLayoutBounds().getHeight();
+        text.setWrappingWidth(1);
+        assertTrue(text.getLayoutBounds().getHeight() > singleLineHeight);
     }
 
     @Test public void testBounds() {

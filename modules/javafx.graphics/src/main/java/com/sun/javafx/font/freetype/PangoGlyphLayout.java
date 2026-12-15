@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2013, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -26,8 +26,6 @@
 package com.sun.javafx.font.freetype;
 
 import java.util.Arrays;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import com.sun.javafx.font.CompositeFontResource;
 import com.sun.javafx.font.CompositeGlyphMapper;
 import com.sun.javafx.font.FontResource;
@@ -84,7 +82,6 @@ class PangoGlyphLayout extends GlyphLayout {
         return true;
     }
 
-    private Map<TextRun, Long> runUtf8 = new LinkedHashMap<>();
     @Override
     public void layout(TextRun run, PGFont font, FontStrike strike, char[] text) {
         /* Create the pango font and attribute list */
@@ -130,16 +127,24 @@ class PangoGlyphLayout extends GlyphLayout {
             OSPango.pango_attr_list_insert(attrList, attr);
         }
 
-        Long str = runUtf8.get(run);
-        if (str == null) {
-            char[] rtext = Arrays.copyOfRange(text, run.getStart(), run.getEnd());
-            str = OSPango.g_utf16_to_utf8(rtext);
-            if (check(str, "Failed allocating UTF-8 buffer.", context, desc, attrList)) {
-                return;
-            }
-            runUtf8.put(run, str);
+        // Wrapping can shorten a TextRun in place before it is shaped again.
+        // Use UTF-8 for the current range only, even when the run is reused.
+        char[] rtext = Arrays.copyOfRange(text, run.getStart(), run.getEnd());
+        long str = OSPango.g_utf16_to_utf8(rtext);
+        if (check(str, "Failed allocating UTF-8 buffer.", context, desc, attrList)) {
+            return;
         }
+        try {
+            shape(run, font, composite, rtl, context, attrList, str);
+        } finally {
+            OSPango.g_free(str);
+            check(0, null, context, desc, attrList);
+        }
+    }
 
+    private void shape(TextRun run, PGFont font, boolean composite, boolean rtl,
+                       long context, long attrList, long str) {
+        float size = font.getSize();
         /* Itemize */
         long utflen = OSPango.g_utf8_strlen(str,-1);
         long end = OSPango.g_utf8_offset_to_pointer(str, utflen);
@@ -199,17 +204,10 @@ class PangoGlyphLayout extends GlyphLayout {
             }
             run.shape(glyphCount, glyphs, pos, indices);
         }
-
-        check(0, null, context, desc, attrList);
     }
 
     @Override
     public void dispose() {
         GlyphLayoutManager.dispose(this);
-
-        for (Long str: runUtf8.values()) {
-            OSPango.g_free(str);
-        }
-        runUtf8.clear();
     }
 }
