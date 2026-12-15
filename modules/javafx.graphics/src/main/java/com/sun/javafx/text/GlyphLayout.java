@@ -120,6 +120,20 @@ public abstract class GlyphLayout {
         return run;
     }
 
+    // Printable ASCII has a single level-zero run in a left-to-right paragraph.
+    // Keep directional controls and all other text on the full Bidi path.
+    private static boolean isSimpleLTR(char[] chars, int direction) {
+        if (direction != Bidi.DIRECTION_LEFT_TO_RIGHT && direction != Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT) {
+            return false;
+        }
+        for (char ch : chars) {
+            if (ch < ' ' || ch > '~') {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public int breakRuns(PrismTextLayout layout, char[] chars, int flags) {
         int length = chars.length;
         boolean complex = false;
@@ -164,8 +178,8 @@ public abstract class GlyphLayout {
             int supportedFeatures = fr.getFeatures();
             feature = (requestedFeatures & supportedFeatures) != 0;
         }
-        if (checkBidi && length > 0) {
-            int direction = layout.getDirection();
+        int direction = layout.getDirection();
+        if (checkBidi && length > 0 && !isSimpleLTR(chars, direction)) {
             bidi = new Bidi(chars, 0, null, 0, length, direction);
             /* Temporary Code: See JDK-8115661 */
 //            bidiLevel = (byte)bidi.getRunLevel(bidiIndex);

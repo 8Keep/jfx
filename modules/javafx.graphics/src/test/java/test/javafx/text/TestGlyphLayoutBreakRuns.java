@@ -27,12 +27,14 @@ package test.javafx.text;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.List;
 import javafx.scene.text.Font;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import com.sun.javafx.scene.text.FontHelper;
 import com.sun.javafx.scene.text.GlyphList;
 import com.sun.javafx.scene.text.TextLayout;
 import com.sun.javafx.tk.Toolkit;
+import com.sun.javafx.text.TextRun;
 
 /// Tests `GlyphLayout.breakRuns()` with several scripts that require surrogate pairs.
 public class TestGlyphLayoutBreakRuns {
@@ -47,6 +49,24 @@ public class TestGlyphLayoutBreakRuns {
             new TestCase("Old Aramaic: 𐤀𐤓𐤌𐤉𐤀;", 13, 10, 1),
             new TestCase("Imperial Aramaic: 𐡀𐡓𐡌𐡉𐡀", 18, 10)
         );
+    }
+
+    @Test
+    public void testAsciiParagraphDirection() {
+        assertLevel("Rate 123 ~", TextLayout.DIRECTION_LTR, 0);
+        assertLevel("...", TextLayout.DIRECTION_DEFAULT_LTR, 0);
+        assertLevel("...", TextLayout.DIRECTION_DEFAULT_RTL, 1);
+        assertLevel("...", TextLayout.DIRECTION_RTL, 1);
+        assertLevel("ABC", TextLayout.DIRECTION_RTL, 2);
+    }
+
+    private static void assertLevel(String text, int direction, int level) {
+        TextLayout layout = Toolkit.getToolkit().getTextLayoutFactory().createLayout();
+        layout.setContent(text, FontHelper.getNativeFont(Font.getDefault()));
+        layout.setDirection(direction);
+        GlyphList[] runs = layout.getRuns();
+        assertEquals(1, runs.length);
+        assertEquals(level, ((TextRun) runs[0]).getLevel());
     }
 
     @ParameterizedTest
