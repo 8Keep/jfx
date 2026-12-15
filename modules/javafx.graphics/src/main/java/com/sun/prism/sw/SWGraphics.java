@@ -462,10 +462,12 @@ final class SWGraphics implements ReadbackGraphics {
                 System.out.println("Composite rule: " + compositeMode);
             }
 
-            final Point2D p1 = new Point2D(x, y);
-            final Point2D p2 = new Point2D(x + width, y + height);
-            tx.transform(p1, p1);
-            tx.transform(p2, p2);
+            // With no shear the axes are independent. Transform both corners
+            // before rounding to preserve the bounds under negative scales.
+            final float x1 = (float) (x * tx.getMxx() + tx.getMxt());
+            final float y1 = (float) (y * tx.getMyy() + tx.getMyt());
+            final float x2 = (float) ((x + width) * tx.getMxx() + tx.getMxt());
+            final float y2 = (float) ((y + height) * tx.getMyy() + tx.getMyt());
 
             if (this.paint.getType() == Paint.Type.IMAGE_PATTERN) {
                 // we can call pr.drawImage(...) directly
@@ -492,8 +494,8 @@ final class SWGraphics implements ReadbackGraphics {
                             piscesTx,
                             tex.getWrapMode() == Texture.WrapMode.REPEAT,
                             tex.getLinearFiltering(),
-                            (int)(Math.min(p1.x, p2.x) * SWUtils.TO_PISCES), (int)(Math.min(p1.y, p2.y) * SWUtils.TO_PISCES),
-                            (int)(Math.abs(p2.x - p1.x) * SWUtils.TO_PISCES), (int)(Math.abs(p2.y - p1.y) * SWUtils.TO_PISCES),
+                            (int)(Math.min(x1, x2) * SWUtils.TO_PISCES), (int)(Math.min(y1, y2) * SWUtils.TO_PISCES),
+                            (int)(Math.abs(x2 - x1) * SWUtils.TO_PISCES), (int)(Math.abs(y2 - y1) * SWUtils.TO_PISCES),
                             RendererBase.IMAGE_FRAC_EDGE_KEEP, RendererBase.IMAGE_FRAC_EDGE_KEEP,
                             RendererBase.IMAGE_FRAC_EDGE_KEEP, RendererBase.IMAGE_FRAC_EDGE_KEEP,
                             0, 0, tex.getContentWidth()-1, tex.getContentHeight()-1,
@@ -501,8 +503,8 @@ final class SWGraphics implements ReadbackGraphics {
                 }
             } else {
                 swPaint.setPaintFromShape(this.paint, this.tx, null, this.nodeBounds, x, y, width, height);
-                this.pr.fillRect((int)(Math.min(p1.x, p2.x) * SWUtils.TO_PISCES), (int)(Math.min(p1.y, p2.y) * SWUtils.TO_PISCES),
-                        (int)(Math.abs(p2.x - p1.x) * SWUtils.TO_PISCES), (int)(Math.abs(p2.y - p1.y) * SWUtils.TO_PISCES));
+                this.pr.fillRect((int)(Math.min(x1, x2) * SWUtils.TO_PISCES), (int)(Math.min(y1, y2) * SWUtils.TO_PISCES),
+                        (int)(Math.abs(x2 - x1) * SWUtils.TO_PISCES), (int)(Math.abs(y2 - y1) * SWUtils.TO_PISCES));
             }
         } else {
             this.fillRoundRect(x, y, width, height, 0, 0);
